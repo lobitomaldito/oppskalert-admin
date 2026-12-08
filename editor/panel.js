@@ -292,7 +292,9 @@
     var m = melding('');
     boks.appendChild(el('div', { class: 'handlinger' }, [
       el('button', { type: 'button', class: 'stor', tekst: 'Last ned alle (' + pameldte.length + ')', onclick: function () {
-        var csv = 'epost,sprak,dato\n' + pameldte.map(function (p) { return [p.epost, p.sprak || '', String(p.opprettet).slice(0, 10)].join(','); }).join('\n') + '\n';
+        // Hvert felt i anførselstegn, og ' foran det et regneark kunne lest som formel.
+        var celle = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+        var csv = 'epost,sprak,dato\n' + pameldte.map(function (p) { return [p.epost, p.sprak || '', String(p.opprettet).slice(0, 10)].map(celle).join(','); }).join('\n') + '\n';
         var a = el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: 'nyhetsbrev-' + new Date().toISOString().slice(0, 10) + '.csv' });
         document.body.appendChild(a); a.click(); a.remove();
       } }),

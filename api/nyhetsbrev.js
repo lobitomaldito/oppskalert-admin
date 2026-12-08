@@ -16,7 +16,9 @@ const MIN_UTFYLLING_MS = 1500;
 const GRENSE = 5;
 const VINDU_MS = 10 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const EPOST = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// Ingen formeltegn først og ingen anførselstegn, så lista er trygg å åpne i et regneark.
+const EPOST = /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+const FORMEL = /^[=+\-@]/;
 
 // ponytail: telleren ligger i minnet per funksjonsinstans, som i henvendelse.js.
 const teller = new Map();
@@ -63,7 +65,7 @@ export default async function handler(req, res) {
   if (Number.isFinite(brukt) && brukt >= 0 && brukt < MIN_UTFYLLING_MS) return res.status(200).json({ ok: true });
 
   const epost = String(kropp.epost ?? '').trim().toLowerCase().slice(0, 200);
-  if (!EPOST.test(epost)) return res.status(400).json({ ok: false, feil: 'Skriv inn en gyldig e-postadresse.' });
+  if (!EPOST.test(epost) || FORMEL.test(epost)) return res.status(400).json({ ok: false, feil: 'Skriv inn en gyldig e-postadresse.' });
   const sprak = kropp.sprak === 'en' ? 'en' : 'no';
 
   try {

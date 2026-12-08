@@ -59,3 +59,8 @@ test('panelet trenger riktig PIN, lister og fjerner', async () => {
   assert.equal((await post({ pin: '123456', handling: 'fjern', id })).kode, 200);
   assert.equal(kall.at(-1).metode, 'DELETE');
 });
+
+test('adresser som starter som en regnearkformel avvises', async () => {
+  for (const epost of ['=cmd@x.no', '+1@x.no', '-a@x.no', 'a"b@x.no']) assert.equal((await post({ epost }, epost)).kode, 400);
+  assert.equal(kall.length, 0);
+});
