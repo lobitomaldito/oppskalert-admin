@@ -4,7 +4,7 @@
 //
 // To slags kall, begge POST med JSON:
 //   uten pin   skjemaet på siden: navn, firma, tekst og samtykke er påkrevd;
-//              rolle, arrangement og oppdrag er valgfrie. nettside og _t som i
+//              rolle, arrangement, oppdrag og stjerner (1-5) er valgfrie. nettside og _t som i
 //              henvendelse.js.
 //   med pin    kontrollpanelet. handling «liste» gir de nye omtalene,
 //              «merk» setter status («publisert» eller «avvist») på id.
@@ -44,7 +44,7 @@ export default async function handler(req, res) {
     if (!sjekk.ok) return res.status(sjekk.status).json({ ok: false, feil: sjekk.error });
     try {
       if (kropp.handling === 'liste') {
-        const rader = await supabase(`tilbakemeldinger?side=eq.${encodeURIComponent(side)}&status=eq.ny&order=opprettet.desc&select=id,navn,firma,rolle,arrangement,oppdrag,tekst,opprettet`);
+        const rader = await supabase(`tilbakemeldinger?side=eq.${encodeURIComponent(side)}&status=eq.ny&order=opprettet.desc&select=id,navn,firma,rolle,arrangement,oppdrag,tekst,stjerner,opprettet`);
         return res.status(200).json({ ok: true, omtaler: rader || [] });
       }
       if (kropp.handling === 'merk') {
@@ -78,7 +78,8 @@ export default async function handler(req, res) {
     rolle: linje(kropp.rolle, 120) || null,
     arrangement: linje(kropp.arrangement, 160) || null,
     oppdrag: linje(kropp.oppdrag, 60) || null,
-    tekst: String(kropp.tekst ?? '').trim().slice(0, 2000)
+    tekst: String(kropp.tekst ?? '').trim().slice(0, 2000),
+    stjerner: [1, 2, 3, 4, 5].includes(Number(kropp.stjerner)) ? Number(kropp.stjerner) : null
   };
   if (!rad.navn || !rad.firma || !rad.tekst) return res.status(400).json({ ok: false, feil: 'Navn, bedrift og omtale må fylles ut.' });
   if (!kropp.samtykke) return res.status(400).json({ ok: false, feil: 'Kryss av for at omtalen kan vises på siden.' });

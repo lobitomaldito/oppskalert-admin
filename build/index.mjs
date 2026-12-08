@@ -316,7 +316,7 @@ export function build(config = {}) {
     });
   }
   const panel = lagPanel(panelFunn);
-  if (panel.faner.length || panel.omtaler.length) {
+  if (panel.faner.length || panel.omtaler.length || panel.nyhetsbrev) {
     writeFileSync(join(DIST, 'admin', 'panel.json'), JSON.stringify(panel, null, 2));
   }
   if (Object.keys(skjema).length) {

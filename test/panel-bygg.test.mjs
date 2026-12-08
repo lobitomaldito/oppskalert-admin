@@ -67,3 +67,15 @@ test('omtalelister har malens kort som standard, og tomt bildefelt skjuler bilde
   bakeLister(dom, () => [{ logo: '' }]);
   assert.equal(dom.querySelector('img').hasAttribute('hidden'), true);
 });
+
+test('data-panel-nyhetsbrev gir fanen Nyhetsbrev, også uten andre faner', () => {
+  const uten = lagPanel([lesPanel(parse('<p>Hei</p>'), 'index')]);
+  assert.equal(uten.nyhetsbrev, false);
+  const med = lagPanel([lesPanel(parse('<p>Hei</p>'), 'om'), lesPanel(parse('<form data-panel-nyhetsbrev></form>'), 'index')]);
+  assert.equal(med.nyhetsbrev, true);
+});
+
+test('stjernefelt får typen stjerner', () => {
+  const funn = lesPanel(parse('<ul data-editable-list="o" data-panel="Omtaler"><li data-list-item><p data-list-field="tekst">Bra</p><span data-list-field="stjerner" data-panel-type="stjerner"></span></li></ul>'), 'index');
+  assert.deepEqual(funn.lister[0].felt.map((f) => [f.navn, f.type]), [['tekst', 'tekst'], ['stjerner', 'stjerner']]);
+});

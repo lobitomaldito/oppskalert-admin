@@ -6,6 +6,8 @@
    - Omtaler: nye omtaler fra /api/tilbakemelding. «Publiser» legger omtalen
      foerst i listene merket data-panel-omtaler, med logo, i ETT commit
      (/api/save med sider), og merker den publisert.
+   - Nyhetsbrev (data-panel-nyhetsbrev i en mal): påmeldingene fra
+     /api/nyhetsbrev, med nedlasting som CSV-fil og fjerning.
    - Én fane per data-panel-verdi: listene i fanen redigeres som skjema
      (legg til, endre, flytt, fjern) og tekstfeltene som enkle felt.
 
@@ -22,6 +24,7 @@
   var panel = null;      // panel.json
   var innhold = {};      // side -> content/<side>.json
   var omtaler = null;    // nye omtaler, eller null foer de er hentet
+  var pameldte = null;   // nyhetsbrev-paameldinger, eller null foer de er hentet
   var forhand = {};      // opplastet sti -> data-url, saa nye bilder vises foer bygget
   var aktiv = '';
 
@@ -69,6 +72,14 @@
     var d = String(navn || '').trim().split(/\s+/);
     return d.length > 1 ? d[0] + ' ' + d[d.length - 1].charAt(0) + '.' : d[0] || '';
   }
+
+  // Stjerner lagres som ferdig HTML i innholdet: tall for skjermlesere, tegn for oeyet.
+  function stjerneHtml(n) {
+    n = Number(n) || 0;
+    if (n < 1 || n > 5) return '';
+    return '<span class="sr-only">' + n + ' av 5 stjerner</span><span aria-hidden="true">' + new Array(n + 1).join('★') + new Array(6 - n).join('☆') + '</span>';
+  }
+  function stjerneTall(html) { var m = String(html || '').match(/★/g); return m ? m.length : 0; }
 
   function liste(side, navn, standard) {
     var i = innhold[side] || {};
@@ -131,9 +142,10 @@
         });
       })).then(function () {
         loggut.hidden = false;
-        aktiv = decodeURIComponent(location.hash.slice(1)) || (panel.omtaler.length ? 'Omtaler' : panel.faner[0].navn);
+        aktiv = decodeURIComponent(location.hash.slice(1)) || (panel.omtaler.length ? 'Omtaler' : panel.faner.length ? panel.faner[0].navn : 'Nyhetsbrev');
         tegn();
         if (panel.omtaler.length) hentOmtaler();
+        if (panel.nyhetsbrev) hentPameldte();
       });
     }).catch(function (res) {
       if (res && (res.status === 401 || res.status === 429)) { settPin(''); pin = ''; return visLogin(res.error); }
@@ -149,19 +161,28 @@
     });
   }
 
+  function hentPameldte() {
+    send('/api/nyhetsbrev', { pin: pin, handling: 'liste' }).then(function (res) {
+      pameldte = res.ok ? res.pameldte : [];
+      if (!res.ok) pameldte.feil = res.feil || 'Fikk ikke hentet påmeldingene.';
+      tegn();
+    });
+  }
+
   // ---------- Tegning
 
   function tegn() {
     var navn = [];
     if (panel.omtaler.length) navn.push('Omtaler');
     panel.faner.forEach(function (f) { navn.push(f.navn); });
+    if (panel.nyhetsbrev) navn.push('Nyhetsbrev');
     if (navn.indexOf(aktiv) < 0) aktiv = navn[0];
 
     var faner = el('div', { class: 'faner', role: 'tablist' }, navn.map(function (n) {
       var antall = n === 'Omtaler' && omtaler && omtaler.length ? el('span', { class: 'teller', tekst: String(omtaler.length) }) : null;
       return el('button', { type: 'button', role: 'tab', 'aria-selected': String(n === aktiv), onclick: function () { aktiv = n; history.replaceState(null, '', '#' + encodeURIComponent(n)); tegn(); } }, [n, antall]);
     }));
-    var innholdEl = aktiv === 'Omtaler' ? tegnOmtaler() : tegnFane(panel.faner.filter(function (f) { return f.navn === aktiv; })[0]);
+    var innholdEl = aktiv === 'Omtaler' ? tegnOmtaler() : aktiv === 'Nyhetsbrev' ? tegnNyhetsbrev() : tegnFane(panel.faner.filter(function (f) { return f.navn === aktiv; })[0]);
     app.replaceChildren(el('h1', { tekst: 'Kontrollpanel' }), faner, innholdEl);
   }
 
@@ -182,7 +203,9 @@
   function tegnOmtale(o) {
     var dato = new Date(o.opprettet).toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', year: 'numeric' });
     var meta = [o.navn + (o.rolle ? ', ' + o.rolle : ''), o.firma, o.arrangement, o.oppdrag, dato].filter(Boolean).join(' · ');
-    var kort = el('div', { class: 'omtale' }, [el('blockquote', { tekst: o.tekst }), el('p', { class: 'meta', tekst: meta })]);
+    var kort = el('div', { class: 'omtale' }, [
+      o.stjerner ? el('p', { class: 'stjerner', 'aria-label': o.stjerner + ' av 5 stjerner', tekst: new Array(o.stjerner + 1).join('★') + new Array(6 - o.stjerner).join('☆') }) : null,
+      el('blockquote', { tekst: o.tekst }), el('p', { class: 'meta', tekst: meta })]);
     var knapper = el('div', { class: 'knapper' }, [
       el('button', { type: 'button', class: 'knapp', tekst: 'Publiser', onclick: function () { knapper.hidden = true; kort.appendChild(publiserSkjema(o, function () { knapper.hidden = false; })); } }),
       el('button', { type: 'button', class: 'knapp knapp--fare', tekst: 'Avvis', onclick: function () {
@@ -231,7 +254,7 @@
       var verdi = {
         tekst: tilHtml(/^«/.test(t) ? t : '«' + t + '»', true), fra: tilHtml(fra.value), navn: tilHtml(o.navn), firma: tilHtml(o.firma),
         rolle: tilHtml(o.rolle), arrangement: tilHtml(o.arrangement), oppdrag: tilHtml(o.oppdrag), tittel: tilHtml(o.firma),
-        logo: logo ? logo.sti : '', bilde: logo ? logo.sti : '', stjerner: ''
+        logo: logo ? logo.sti : '', bilde: logo ? logo.sti : '', stjerner: stjerneHtml(o.stjerner)
       };
       var sider = {};
       maal.forEach(function (l) {
@@ -258,6 +281,47 @@
     ]);
   }
 
+  // ---------- Nyhetsbrev
+
+  function tegnNyhetsbrev() {
+    var boks = el('div');
+    if (pameldte === null) { boks.appendChild(melding('Henter påmeldingene …')); return boks; }
+    if (pameldte.feil) { boks.appendChild(melding(pameldte.feil, 'feil')); return boks; }
+    boks.appendChild(el('p', { class: 'ingress', tekst: 'De som har meldt seg på nyhetsbrevet på siden. Last ned lista og legg den inn i tjenesten du sender nyhetsbrevet fra. Ber noen om å bli fjernet, trykker du Fjern.' }));
+    if (!pameldte.length) { boks.appendChild(melding('Ingen påmeldinger ennå.')); return boks; }
+    var m = melding('');
+    boks.appendChild(el('div', { class: 'handlinger' }, [
+      el('button', { type: 'button', class: 'stor', tekst: 'Last ned alle (' + pameldte.length + ')', onclick: function () {
+        var csv = 'epost,sprak,dato\n' + pameldte.map(function (p) { return [p.epost, p.sprak || '', String(p.opprettet).slice(0, 10)].join(','); }).join('\n') + '\n';
+        var a = el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: 'nyhetsbrev-' + new Date().toISOString().slice(0, 10) + '.csv' });
+        document.body.appendChild(a); a.click(); a.remove();
+      } }),
+      el('button', { type: 'button', class: 'knapp', tekst: 'Kopier adressene', onclick: function () {
+        var t = pameldte.map(function (p) { return p.epost; }).join(', ');
+        (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { m.className = 'melding melding--ok'; m.textContent = 'Kopiert. Lim dem inn i Til- eller Bcc-feltet.'; }, function () { m.className = 'melding melding--feil'; m.textContent = 'Fikk ikke kopiert. Bruk Last ned i stedet.'; });
+      } })
+    ]));
+    boks.appendChild(m);
+    var ul = el('ul', { class: 'liste' });
+    pameldte.forEach(function (p) {
+      var dato = new Date(p.opprettet).toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', year: 'numeric' });
+      var rad = el('li', { class: 'rad rad--uten-bilde' }, [el('div', {}, [
+        el('p', { tekst: p.epost + ' · ' + (p.sprak === 'en' ? 'engelsk' : 'norsk') + ' · ' + dato }),
+        el('div', { class: 'knapper' }, [el('button', { type: 'button', class: 'knapp knapp--fare', tekst: 'Fjern', onclick: function () {
+          if (!confirm('Fjerne ' + p.epost + ' fra lista?')) return;
+          send('/api/nyhetsbrev', { pin: pin, handling: 'fjern', id: p.id }).then(function (res) {
+            if (!res.ok) { rad.appendChild(melding(res.feil || 'Fikk ikke fjernet.', 'feil')); return; }
+            pameldte = pameldte.filter(function (x) { return x.id !== p.id; });
+            tegn();
+          });
+        } })])
+      ])]);
+      ul.appendChild(rad);
+    });
+    boks.appendChild(ul);
+    return boks;
+  }
+
   // ---------- Faner med lister og tekstfelt
 
   function tegnFane(f) {
@@ -271,6 +335,7 @@
     var deler = [];
     l.felt.forEach(function (f) {
       if (f.type === 'bilde' || f.type === 'logo' || f.type === 'lenke' || !post[f.navn]) return;
+      if (f.type === 'stjerner') { if (stjerneTall(post[f.navn])) deler.push(stjerneTall(post[f.navn]) + ' ★'); return; }
       deler.push(f.type === 'dato' ? visDato(post[f.navn]) : tilTekst(post[f.navn]));
     });
     var t = deler.join(' · ');
@@ -357,7 +422,11 @@
           return el('div', { class: 'felt' }, [el('span', { tekst: f.etikett }), f.type === 'logo' ? el('small', { tekst: 'Tom kant og hvit bakgrunn fjernes av seg selv, så alle logoene blir like store.' }) : null, prove, fil, fm]);
         }
         var input;
-        if (f.type === 'dato') input = el('input', { type: 'date', value: ISO.test(v) ? v : '' });
+        if (f.type === 'stjerner') {
+          input = el('select', {}, ['', '5', '4', '3', '2', '1'].map(function (n) { return el('option', { value: n, tekst: n ? n + ' ★' : 'Ingen stjerner' }); }));
+          input.value = String(stjerneTall(v) || '');
+        }
+        else if (f.type === 'dato') input = el('input', { type: 'date', value: ISO.test(v) ? v : '' });
         else if (f.type === 'lenke') input = el('input', { type: 'url', value: v, placeholder: 'https://' });
         else if (f.type === 'lang') { input = el('textarea', { rows: '5' }); input.value = tilTekst(v); }
         else input = el('input', { type: 'text', value: tilTekst(v) });
@@ -373,6 +442,7 @@
             l.felt.forEach(function (f) {
               var i = inn[f.navn];
               if (f.type === 'bilde' || f.type === 'logo') { ny[f.navn] = i.value; if (i.bilde) bilder.push(i.bilde); }
+              else if (f.type === 'stjerner') ny[f.navn] = stjerneHtml(i.value);
               else if (f.type === 'dato' || f.type === 'lenke') ny[f.navn] = i.value.trim();
               else ny[f.navn] = tilHtml(i.value, f.type === 'lang');
             });

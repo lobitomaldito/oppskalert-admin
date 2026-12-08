@@ -76,3 +76,10 @@ test('merk setter status bare med gyldig id og status', async () => {
   assert.match(kall.at(-1).url, new RegExp(`id=eq\\.${id}&side=eq\\.meg%2Fside`));
   assert.deepEqual(kall.at(-1).kropp, { status: 'publisert' });
 });
+
+test('stjerner lagres bare som 1 til 5', async () => {
+  await post(gyldig({ stjerner: '5' }));
+  await post(gyldig({ stjerner: '9' }), '8.8.8.8');
+  await post(gyldig(), '7.7.7.7');
+  assert.deepEqual(kall.map((k) => k.kropp.stjerner), [5, null, null]);
+});

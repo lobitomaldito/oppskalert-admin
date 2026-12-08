@@ -18,6 +18,9 @@
 //                                legges her. Verdien (f.eks. «Konferansier»)
 //                                krysses av når omtalen gjelder det oppdraget.
 //   data-list-href="felt"        lenke i kortet (bake.mjs setter href).
+//   data-panel-nyhetsbrev        på et påmeldingsskjema: fanen «Nyhetsbrev»
+//                                med påmeldingene fra /api/nyhetsbrev.
+//   data-panel-type="stjerner"   1 til 5 stjerner, velges i panelet.
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -56,7 +59,7 @@ function verdierI(kort) {
 }
 
 export function lesPanel(dom, side) {
-  const funn = { lister: [], tekster: [], omtaler: [] };
+  const funn = { lister: [], tekster: [], omtaler: [], nyhetsbrev: !!dom.querySelector('[data-panel-nyhetsbrev]') };
   for (const liste of dom.querySelectorAll('[data-editable-list]')) {
     if (iSpeil(liste)) continue;
     const kort = liste.querySelectorAll('[data-list-item]');
@@ -89,14 +92,16 @@ export function lagPanel(alle) {
     return f;
   };
   const omtaler = [];
+  let nyhetsbrev = false;
   for (const funn of alle) {
+    nyhetsbrev = nyhetsbrev || !!funn.nyhetsbrev;
     for (const l of funn.lister) { const { fane: n, rekke, ...rest } = l; fane(n, rekke).lister.push(rest); }
     for (const t of funn.tekster) { const { fane: n, rekke, ...rest } = t; fane(n, rekke).tekster.push(rest); }
     omtaler.push(...funn.omtaler);
   }
   // data-panel-rekke styrer rekkefoelgen; uten den kommer fanene som de dukker opp.
   faner.sort((a, b) => a.rekke - b.rekke);
-  return { faner: faner.map(({ rekke, ...f }) => f), omtaler };
+  return { faner: faner.map(({ rekke, ...f }) => f), omtaler, nyhetsbrev };
 }
 
 export function iDag(d = new Date()) {

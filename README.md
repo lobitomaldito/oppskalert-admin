@@ -695,6 +695,8 @@ panelet og er låst for inline-redigering, så de har én eier.
 | `data-panel-type="logo"` | bildefelt | Hvit bakgrunn som henger sammen med kanten blir gjennomsiktig, tom kant kuttes, maks 400 × 160, png. |
 | `data-panel-type="lenke"` / `data-list-href="felt"` | `<a>` i kortet | Lenkefelt. Tom lenke skjuler elementet. Bare http(s), mailto, tel og stier. |
 | `data-panel-type="lang"` | felt i kortet | Flere linjer. |
+| `data-panel-type="stjerner"` | felt i kortet | Velg 1 til 5 stjerner. Lagres som HTML: tallet for skjermlesere (`.sr-only`) og ★☆ for øyet. Tomt felt = ingen stjerner. |
+| `data-panel-nyhetsbrev` | påmeldingsskjema | Fanen **Nyhetsbrev** med påmeldingene fra `/api/nyhetsbrev`: last ned som CSV, kopier adressene, fjern. |
 | `data-panel-omtaler` | omtaleliste | En godkjent omtale kan legges her. Med verdi (`="Konferansier"`) er lista bare forhåndsvalgt når kunden valgte det oppdraget. |
 
 ### Omtaler fra kundene
@@ -705,13 +707,26 @@ export { default } from 'oppskalert-admin/api/tilbakemelding.js';
 ```
 
 Skjemaet på siden sender JSON til `/api/tilbakemelding`: `navn`, `firma`,
-`tekst` og `samtykke` er påkrevd, `rolle`, `arrangement` og `oppdrag` valgfrie,
+`tekst` og `samtykke` er påkrevd, `rolle`, `arrangement`, `oppdrag` og `stjerner` (1–5) valgfrie,
 `nettside` (honningkrukke) og `_t` (millisekunder brukt) som i `henvendelse.js`.
 Omtalen lagres i Supabase-tabellen `tilbakemeldinger` (prosjektet `oppskalert`,
 RLS uten policyer) med `GITHUB_REPO` som nøkkel, og vises ikke før kunden
 trykker «Publiser» i panelet. Da fylles feltene i hver valgt liste etter navn:
 `tekst` (med «»), `fra` (Kari N., firma, arrangement), `logo`/`bilde`, `navn`,
-`firma`, `tittel`. Alle listene skrives i ett commit.
+`firma`, `tittel`, og `stjerner` når kunden ga stjerner. Alle listene skrives i ett commit.
+
+### Nyhetsbrev
+
+```js
+// api/nyhetsbrev.js i prosjektet
+export { default } from 'oppskalert-admin/api/nyhetsbrev.js';
+```
+
+Skjemaet sender JSON til `/api/nyhetsbrev`: `epost` (påkrevd), `sprak` (`no`/`en`),
+`nettside` og `_t` som over. Påmeldingen lagres i Supabase-tabellen `nyhetsbrev`
+(unik per side og adresse, samme adresse to ganger gir ok uten duplikat). Merk
+skjemaet med `data-panel-nyhetsbrev`, så får panelet fanen. Sending skjer fra
+kundens egen tjeneste: lista lastes ned derfra.
 
 Miljøvariabler: `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY` (delt i
 Vercel-teamet, koble dem til prosjektet), `GITHUB_REPO`, `ADMIN_PIN`.

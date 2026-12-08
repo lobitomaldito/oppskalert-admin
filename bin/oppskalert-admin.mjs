@@ -176,6 +176,7 @@ function dev() {
   build({ rot });
   // Omtaler fra /tilbakemelding lever bare i minnet her. I produksjon ligger de i Supabase.
   const omtaler = [];
+  const pameldte = [];
 
   createServer((req, res) => {
     const svar = (kode, kropp) => {
@@ -191,7 +192,7 @@ function dev() {
         try { kropp = JSON.parse(Buffer.concat(biter).toString()); } catch (e) { return svar(400, { ok: false, feil: 'Ugyldig JSON.' }); }
         if (kropp.pin === undefined) {
           if (!kropp.navn || !kropp.firma || !kropp.tekst || !kropp.samtykke) return svar(400, { ok: false, feil: 'Navn, bedrift og omtale må fylles ut.' });
-          omtaler.unshift({ id: randomUUID(), navn: kropp.navn, firma: kropp.firma, rolle: kropp.rolle || null, arrangement: kropp.arrangement || null, oppdrag: kropp.oppdrag || null, tekst: kropp.tekst, status: 'ny', opprettet: new Date().toISOString() });
+          omtaler.unshift({ id: randomUUID(), navn: kropp.navn, firma: kropp.firma, rolle: kropp.rolle || null, arrangement: kropp.arrangement || null, oppdrag: kropp.oppdrag || null, tekst: kropp.tekst, stjerner: [1, 2, 3, 4, 5].includes(Number(kropp.stjerner)) ? Number(kropp.stjerner) : null, status: 'ny', opprettet: new Date().toISOString() });
           return svar(200, { ok: true });
         }
         const sjekk = checkPin(req, kropp.pin, PIN);
@@ -199,6 +200,28 @@ function dev() {
         if (kropp.handling === 'liste') return svar(200, { ok: true, omtaler: omtaler.filter((o) => o.status === 'ny') });
         const o = omtaler.find((x) => x.id === kropp.id);
         if (kropp.handling === 'merk' && o && ['publisert', 'avvist'].includes(kropp.status)) { o.status = kropp.status; return svar(200, { ok: true }); }
+        return svar(400, { ok: false, feil: 'Ukjent handling.' });
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && req.url === '/api/nyhetsbrev') {
+      const biter = [];
+      req.on('data', (c) => biter.push(c));
+      req.on('end', () => {
+        let kropp;
+        try { kropp = JSON.parse(Buffer.concat(biter).toString()); } catch (e) { return svar(400, { ok: false, feil: 'Ugyldig JSON.' }); }
+        if (kropp.pin === undefined) {
+          const epost = String(kropp.epost || '').trim().toLowerCase();
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(epost)) return svar(400, { ok: false, feil: 'Skriv inn en gyldig e-postadresse.' });
+          if (!pameldte.some((p) => p.epost === epost)) pameldte.unshift({ id: randomUUID(), epost, sprak: kropp.sprak === 'en' ? 'en' : 'no', opprettet: new Date().toISOString() });
+          return svar(200, { ok: true });
+        }
+        const sjekk = checkPin(req, kropp.pin, PIN);
+        if (!sjekk.ok) return svar(sjekk.status, { ok: false, feil: sjekk.error });
+        if (kropp.handling === 'liste') return svar(200, { ok: true, pameldte });
+        const i = pameldte.findIndex((p) => p.id === kropp.id);
+        if (kropp.handling === 'fjern' && i >= 0) { pameldte.splice(i, 1); return svar(200, { ok: true }); }
         return svar(400, { ok: false, feil: 'Ukjent handling.' });
       });
       return;
