@@ -20,6 +20,8 @@
 
   var app = document.getElementById('panel-app');
   var loggut = document.getElementById('loggut');
+  var fanerEl = document.getElementById('faner');
+  var nettstedEl = document.getElementById('nettsted');
   var pin = lesPin();
   var panel = null;      // panel.json
   var innhold = {};      // side -> content/<side>.json
@@ -27,6 +29,51 @@
   var pameldte = null;   // nyhetsbrev-paameldinger, eller null foer de er hentet
   var forhand = {};      // opplastet sti -> data-url, saa nye bilder vises foer bygget
   var aktiv = '';
+  var statKoblet = false; // /api/statistikk svarte med tall eller en ekte feil
+  var stat = null;        // besøkstallene, null mens de hentes
+  var statDager = 30;
+
+  // Lucide-ikoner (ISC), samme strek overalt.
+  var IKON = {
+    omtale: '<path d="M14 14a2 2 0 0 0 2-2V8h-2"/><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M8 14a2 2 0 0 0 2-2V8H8"/>',
+    show: '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
+    logo: '<path d="M10 12h4"/><path d="M10 8h4"/><path d="M14 21v-3a2 2 0 0 0-4 0v3"/><path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2"/><path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/>',
+    media: '<path d="M15 18h-5"/><path d="M18 14h-8"/><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="10" y="6" rx="1"/>',
+    video: '<path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z"/><circle cx="12" cy="12" r="10"/>',
+    tall: '<path d="M5 21v-6"/><path d="M12 21V3"/><path d="M19 21V9"/>',
+    post: '<path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/>',
+    bilde: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+    liste: '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>',
+    endre: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+    fjern: '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    opp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+    ned: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+    pluss: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    hake: '<path d="M20 6 9 17l-5-5"/>',
+    stjerne: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>'
+  };
+  function ikon(navn, str) {
+    var b = document.createElement('span');
+    b.innerHTML = '<svg width="' + (str || 20) + '" height="' + (str || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IKON[navn] + '</svg>';
+    return b.firstChild;
+  }
+  function fanIkon(n) {
+    var s = String(n).toLowerCase();
+    if (/omtal|sitat/.test(s)) return 'omtale';
+    if (/nyhetsbrev/.test(s)) return 'post';
+    if (/besøk|statist|tall/.test(s)) return 'tall';
+    if (/show|forestill|arrangement|kalender|konsert|kurs/.test(s)) return 'show';
+    if (/logo|kunde|partner/.test(s)) return 'logo';
+    if (/media|presse|artik/.test(s)) return 'media';
+    if (/video|film/.test(s)) return 'video';
+    if (/bilde|galleri|foto/.test(s)) return 'bilde';
+    return 'liste';
+  }
+  function stjerneEl(n) {
+    var s = el('div', { class: 'stjerner', role: 'img', 'aria-label': n + ' av 5 stjerner' });
+    for (var i = 1; i <= 5; i++) { var k = ikon('stjerne', 18); if (i > n) k.setAttribute('class', 'av'); s.appendChild(k); }
+    return s;
+  }
 
   // ---------- Hjelpere
 
@@ -105,6 +152,7 @@
 
   function visLogin(feil) {
     loggut.hidden = true;
+    document.body.classList.add('ute');
     var inn = el('input', { type: 'password', inputmode: 'numeric', autocomplete: 'current-password', id: 'pin' });
     var knapp = el('button', { class: 'stor', type: 'submit', tekst: 'Logg inn' });
     var m = melding(feil || '', feil ? 'feil' : '');
@@ -142,6 +190,9 @@
         });
       })).then(function () {
         loggut.hidden = false;
+        document.body.classList.remove('ute');
+        if (panel.nettsted) { nettstedEl.textContent = panel.nettsted; document.title = 'Kontrollpanel | ' + panel.nettsted; }
+        hentStatistikk();
         aktiv = decodeURIComponent(location.hash.slice(1)) || (panel.omtaler.length ? 'Omtaler' : panel.faner.length ? panel.faner[0].navn : 'Nyhetsbrev');
         tegn();
         if (panel.omtaler.length) hentOmtaler();
@@ -171,19 +222,38 @@
 
   // ---------- Tegning
 
+  var INGRESS = {
+    Omtaler: 'Omtaler kundene har skrevet på siden. De vises ikke for andre før du trykker Publiser.',
+    'Besøk': 'Hvor mange som har vært inne på siden, og hvor de kom fra.',
+    Nyhetsbrev: 'De som har meldt seg på nyhetsbrevet. Last ned lista og legg den inn i tjenesten du sender fra. Ber noen om å bli fjernet, trykker du Fjern.'
+  };
+
   function tegn() {
     var navn = [];
     if (panel.omtaler.length) navn.push('Omtaler');
     panel.faner.forEach(function (f) { navn.push(f.navn); });
+    var egenBesok = statKoblet && !(panel.statistikk && navn.indexOf(panel.statistikk) > -1);
+    if (egenBesok) navn.push('Besøk');
     if (panel.nyhetsbrev) navn.push('Nyhetsbrev');
     if (navn.indexOf(aktiv) < 0) aktiv = navn[0];
 
-    var faner = el('div', { class: 'faner', role: 'tablist' }, navn.map(function (n) {
+    fanerEl.replaceChildren.apply(fanerEl, navn.map(function (n) {
       var antall = n === 'Omtaler' && omtaler && omtaler.length ? el('span', { class: 'teller', tekst: String(omtaler.length) }) : null;
-      return el('button', { type: 'button', role: 'tab', 'aria-selected': String(n === aktiv), onclick: function () { aktiv = n; history.replaceState(null, '', '#' + encodeURIComponent(n)); tegn(); } }, [n, antall]);
+      return el('button', { type: 'button', 'aria-current': n === aktiv ? 'page' : false, onclick: function () {
+        aktiv = n; history.replaceState(null, '', '#' + encodeURIComponent(n)); tegn(); window.scrollTo(0, 0);
+      } }, [ikon(fanIkon(n)), el('span', { tekst: n }), antall].filter(Boolean));
     }));
-    var innholdEl = aktiv === 'Omtaler' ? tegnOmtaler() : aktiv === 'Nyhetsbrev' ? tegnNyhetsbrev() : tegnFane(panel.faner.filter(function (f) { return f.navn === aktiv; })[0]);
-    app.replaceChildren(el('h1', { tekst: 'Kontrollpanel' }), faner, innholdEl);
+
+    var innholdEl;
+    if (aktiv === 'Omtaler') innholdEl = tegnOmtaler();
+    else if (aktiv === 'Nyhetsbrev') innholdEl = tegnNyhetsbrev();
+    else if (aktiv === 'Besøk') innholdEl = tegnStatistikk();
+    else {
+      innholdEl = tegnFane(panel.faner.filter(function (f) { return f.navn === aktiv; })[0]);
+      if (statKoblet && aktiv === panel.statistikk) innholdEl.insertBefore(tegnStatistikk(), innholdEl.firstChild);
+    }
+    var hode = el('div', { class: 'hode' }, [el('div', {}, [el('h1', { tekst: aktiv }), INGRESS[aktiv] ? el('p', { class: 'ingress', tekst: INGRESS[aktiv] }) : null].filter(Boolean))]);
+    app.replaceChildren(hode, innholdEl);
   }
 
   // ---------- Omtaler
@@ -192,7 +262,6 @@
     var boks = el('div');
     if (omtaler === null) { boks.appendChild(melding('Henter nye omtaler …')); return boks; }
     if (omtaler.feil) { boks.appendChild(melding(omtaler.feil, 'feil')); return boks; }
-    boks.appendChild(el('p', { class: 'ingress', tekst: 'Omtaler kundene har skrevet på siden. De vises ikke før du trykker Publiser.' }));
     if (!omtaler.length) { boks.appendChild(melding('Ingen nye omtaler nå.')); return boks; }
     var ul = el('ul', { class: 'liste' });
     omtaler.forEach(function (o) { ul.appendChild(el('li', {}, [tegnOmtale(o)])); });
@@ -202,18 +271,19 @@
 
   function tegnOmtale(o) {
     var dato = new Date(o.opprettet).toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', year: 'numeric' });
-    var meta = [o.navn + (o.rolle ? ', ' + o.rolle : ''), o.firma, o.arrangement, o.oppdrag, dato].filter(Boolean).join(' · ');
-    var kort = el('div', { class: 'omtale' }, [
-      o.stjerner ? el('p', { class: 'stjerner', 'aria-label': o.stjerner + ' av 5 stjerner', tekst: new Array(o.stjerner + 1).join('★') + new Array(6 - o.stjerner).join('☆') }) : null,
-      el('blockquote', { tekst: o.tekst }), el('p', { class: 'meta', tekst: meta })]);
+    var meta = [o.rolle, o.firma, o.arrangement, o.oppdrag, dato].filter(Boolean).join(' · ');
     var knapper = el('div', { class: 'knapper' }, [
-      el('button', { type: 'button', class: 'knapp', tekst: 'Publiser', onclick: function () { knapper.hidden = true; kort.appendChild(publiserSkjema(o, function () { knapper.hidden = false; })); } }),
-      el('button', { type: 'button', class: 'knapp knapp--fare', tekst: 'Avvis', onclick: function () {
+      el('button', { type: 'button', class: 'knapp knapp--stille knapp--fare', tekst: 'Avvis', onclick: function () {
         if (!confirm('Avvise omtalen fra ' + o.navn + '? Den vises ikke på siden.')) return;
         merk(o, 'avvist', kort);
-      } })
+      } }),
+      el('button', { type: 'button', class: 'stor stor--liten', onclick: function () { knapper.hidden = true; kort.appendChild(publiserSkjema(o, function () { knapper.hidden = false; })); } }, [ikon('hake', 18), 'Publiser'])
     ]);
-    kort.appendChild(knapper);
+    var kort = el('article', { class: 'kort omtale' }, [
+      o.stjerner ? stjerneEl(o.stjerner) : null,
+      el('blockquote', { tekst: '«' + String(o.tekst).replace(/^«|»$/g, '') + '»' }),
+      el('div', { class: 'fot' }, [el('p', { class: 'meta' }, [el('b', { tekst: o.navn }), meta ? ' · ' + meta : '']), knapper])
+    ].filter(Boolean));
     return kort;
   }
 
@@ -287,7 +357,6 @@
     var boks = el('div');
     if (pameldte === null) { boks.appendChild(melding('Henter påmeldingene …')); return boks; }
     if (pameldte.feil) { boks.appendChild(melding(pameldte.feil, 'feil')); return boks; }
-    boks.appendChild(el('p', { class: 'ingress', tekst: 'De som har meldt seg på nyhetsbrevet på siden. Last ned lista og legg den inn i tjenesten du sender nyhetsbrevet fra. Ber noen om å bli fjernet, trykker du Fjern.' }));
     if (!pameldte.length) { boks.appendChild(melding('Ingen påmeldinger ennå.')); return boks; }
     var m = melding('');
     boks.appendChild(el('div', { class: 'handlinger' }, [
@@ -309,7 +378,7 @@
       var dato = new Date(p.opprettet).toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', year: 'numeric' });
       var rad = el('li', { class: 'rad rad--uten-bilde' }, [el('div', {}, [
         el('p', { tekst: p.epost + ' · ' + (p.sprak === 'en' ? 'engelsk' : 'norsk') + ' · ' + dato }),
-        el('div', { class: 'knapper' }, [el('button', { type: 'button', class: 'knapp knapp--fare', tekst: 'Fjern', onclick: function () {
+        el('div', { class: 'knapper' }, [el('button', { type: 'button', class: 'knapp knapp--stille knapp--fare', tekst: 'Fjern', onclick: function () {
           if (!confirm('Fjerne ' + p.epost + ' fra lista?')) return;
           send('/api/nyhetsbrev', { pin: pin, handling: 'fjern', id: p.id }).then(function (res) {
             if (!res.ok) { rad.appendChild(melding(res.feil || 'Fikk ikke fjernet.', 'feil')); return; }
@@ -328,15 +397,17 @@
 
   function tegnFane(f) {
     var boks = el('div');
+    if (!f) return boks;
     f.lister.forEach(function (l) { boks.appendChild(tegnListe(l)); });
     if (f.tekster.length) boks.appendChild(tegnTekster(f.tekster));
     return boks;
   }
 
-  function sammendrag(l, post) {
+  function sammendrag(l, post, utenDato) {
     var deler = [];
     l.felt.forEach(function (f) {
       if (f.type === 'bilde' || f.type === 'logo' || f.type === 'lenke' || !post[f.navn]) return;
+      if (utenDato && f.type === 'dato') return;
       if (f.type === 'stjerner') { if (stjerneTall(post[f.navn])) deler.push(stjerneTall(post[f.navn]) + ' ★'); return; }
       deler.push(f.type === 'dato' ? visDato(post[f.navn]) : tilTekst(post[f.navn]));
     });
@@ -356,31 +427,49 @@
       var d = new Date(), idag = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
       poster = poster.filter(function (p) { return !ISO.test(p[datofelt.navn]) || p[datofelt.navn] >= idag; });
     }
-    var boks = el('section');
+    var boks = el('section', { class: 'del' });
     var m = melding('');
+    // Logoer vises i rutenett, alt annet som rader.
+    var rutenett = bildefelt && bildefelt.type === 'logo';
+
+    function datoblokk(v) {
+      if (!ISO.test(v)) return el('div', { class: 'dato' }, [el('b', { tekst: '?' }), el('span', { tekst: 'uten dato' })]);
+      var d = new Date(v + 'T12:00:00');
+      return el('div', { class: 'dato' }, [el('b', { tekst: String(d.getDate()) }), el('span', { tekst: d.toLocaleDateString('nb-NO', { month: 'short', year: 'numeric' }) })]);
+    }
 
     function tegnPaa() {
-      var ul = el('ul', { class: 'liste' });
+      var ul = el('ul', { class: 'liste' + (rutenett ? ' liste--rutenett' : '') });
       poster.forEach(function (post, i) {
+        var navn = sammendrag(l, post, !!datofelt);
         var knapper = el('div', { class: 'knapper' }, [
-          el('button', { type: 'button', class: 'knapp', tekst: 'Endre', onclick: function () { rad.replaceWith(skjema(post, function (ny) { poster[i] = ny; bytt(); })); } }),
-          i > 0 ? el('button', { type: 'button', class: 'knapp', 'aria-label': 'Flytt opp', tekst: '↑', onclick: function () { poster.splice(i - 1, 0, poster.splice(i, 1)[0]); bytt(); } }) : null,
-          i < poster.length - 1 ? el('button', { type: 'button', class: 'knapp', 'aria-label': 'Flytt ned', tekst: '↓', onclick: function () { poster.splice(i + 1, 0, poster.splice(i, 1)[0]); bytt(); } }) : null,
-          el('button', { type: 'button', class: 'knapp knapp--fare', tekst: 'Fjern', onclick: function () { if (confirm('Fjerne «' + sammendrag(l, post) + '»?')) { poster.splice(i, 1); bytt(); } } })
-        ]);
-        var rad = el('li', { class: 'rad' + (bildefelt ? '' : ' rad--uten-bilde') }, [
+          rutenett
+            ? el('button', { type: 'button', class: 'ikonknapp', 'aria-label': 'Endre ' + navn, onclick: function () { rad.replaceWith(skjema(post, function (ny) { poster[i] = ny; bytt(); })); } }, [ikon('endre', 18)])
+            : el('button', { type: 'button', class: 'knapp knapp--stille', onclick: function () { rad.replaceWith(skjema(post, function (ny) { poster[i] = ny; bytt(); })); } }, [ikon('endre', 18), 'Endre']),
+          datofelt ? null : el('button', { type: 'button', class: 'ikonknapp', 'aria-label': 'Flytt opp', disabled: i === 0, onclick: function () { poster.splice(i - 1, 0, poster.splice(i, 1)[0]); bytt(); } }, [ikon('opp', 18)]),
+          datofelt ? null : el('button', { type: 'button', class: 'ikonknapp', 'aria-label': 'Flytt ned', disabled: i === poster.length - 1, onclick: function () { poster.splice(i + 1, 0, poster.splice(i, 1)[0]); bytt(); } }, [ikon('ned', 18)]),
+          el('button', { type: 'button', class: 'ikonknapp ikonknapp--fare', 'aria-label': 'Fjern ' + navn, onclick: function () { if (confirm('Fjerne «' + navn + '»?')) { poster.splice(i, 1); bytt(); } } }, [ikon('fjern', 18)])
+        ].filter(Boolean));
+        var rad;
+        if (datofelt) rad = el('li', { class: 'rad rad--dato' }, [datoblokk(post[datofelt.navn]), el('div', { class: 'rad__tekst' }, [el('p', { tekst: navn })]), knapper]);
+        else rad = el('li', { class: 'rad' + (bildefelt ? '' : ' rad--uten-bilde') }, [
           bildefelt ? (post[bildefelt.navn] ? el('img', { src: bildeSrc(post[bildefelt.navn]), alt: '' }) : el('span', { class: 'tom' })) : null,
-          el('div', {}, [el('p', { tekst: sammendrag(l, post) }), knapper])
-        ]);
+          el('div', { class: 'rad__tekst' }, [el('p', { tekst: navn }), knapper])
+        ].filter(Boolean));
         ul.appendChild(rad);
       });
-      var leggTil = el('button', { type: 'button', class: 'stor', tekst: 'Legg til', onclick: function () { leggTil.replaceWith(skjema({}, function (ny) { poster.unshift(ny); bytt(); })); } });
+      var leggTil = el('button', { type: 'button', class: 'stor stor--liten', onclick: function () {
+        var ny = skjema({}, function (p) { poster.unshift(p); bytt(); });
+        ul.insertBefore(ny, ul.firstChild);
+        leggTil.disabled = true;
+        var forste = ny.querySelector('input,textarea,select'); if (forste) forste.focus();
+      } }, [ikon('pluss', 18), 'Legg til']);
       var lagre = el('div', { class: 'lagre' }, [el('button', { type: 'button', class: 'stor', tekst: 'Lagre endringene', disabled: !endret, onclick: lagreListe })]);
       // replaceChildren skriver null som teksten «null», saa tomme deler filtreres bort.
       boks.replaceChildren.apply(boks, [
-        el('h2', { tekst: l.etikett || (aktiv + (l.side !== 'index' ? ' på ' + sidenavn(l.side) : '')) }),
-        datofelt ? el('p', { class: 'ingress', tekst: 'Show som har vært, forsvinner fra siden av seg selv.' }) : null,
-        leggTil, ul, endret ? lagre : null, m
+        el('div', { class: 'del__hode' }, [el('h2', { tekst: l.etikett || (aktiv + (l.side !== 'index' ? ' på ' + sidenavn(l.side) : '')) }), leggTil]),
+        datofelt ? el('p', { class: 'ingress', tekst: 'Det som har vært, forsvinner fra siden av seg selv.' }) : null,
+        ul, endret ? lagre : null, m
       ].filter(Boolean));
     }
     function bytt() { endret = true; m.textContent = ''; tegnPaa(); }
@@ -436,7 +525,7 @@
         return el('label', { class: 'felt' }, [el('span', { tekst: f.etikett }), f.type === 'dato' && v && !ISO.test(v) ? el('small', { tekst: 'Står som «' + v + '» i dag. Velg datoen på nytt.' }) : null, input]);
       });
       var fm2 = melding('');
-      var boks2 = el('li', { class: 'skjema' }, feltEl.concat([
+      var boks2 = el('li', { class: 'skjema', style: rutenett ? 'grid-column:1/-1' : null }, feltEl.concat([
         el('div', { class: 'handlinger' }, [
           el('button', { type: 'button', class: 'stor', tekst: 'Ferdig', onclick: function () {
             if (datofelt && !inn[datofelt.navn].value) { fm2.className = 'melding melding--feil'; fm2.textContent = 'Velg en dato.'; return; }
@@ -466,7 +555,7 @@
       return { t: t, input: el('input', { type: 'text', value: tilTekst(v != null ? v : t.standard) }) };
     });
     var m = melding('');
-    var knapp = el('button', { type: 'button', class: 'stor', tekst: 'Lagre', onclick: function () {
+    var knapp = el('button', { type: 'button', class: 'stor stor--liten', tekst: 'Lagre', onclick: function () {
       var sider = {};
       inn.forEach(function (x) { sider[x.t.side] = sider[x.t.side] || {}; sider[x.t.side][x.t.nokkel] = tilHtml(x.input.value); });
       knapp.disabled = true; m.className = 'melding'; m.textContent = 'Lagrer …';
@@ -477,7 +566,87 @@
         m.className = 'melding melding--ok'; m.textContent = ferdigTekst(res);
       });
     } });
-    return el('section', {}, inn.map(function (x) { return el('label', { class: 'felt' }, [el('span', { tekst: x.t.etikett }), x.input]); }).concat([knapp, m]));
+    return el('section', { class: 'del' }, [
+      el('div', { class: 'del__hode' }, [el('h2', { tekst: 'Tekst på siden' })]),
+      el('div', { class: 'kort tekster', style: 'margin-top:16px' }, inn.map(function (x) { return el('label', { class: 'felt' }, [el('span', { tekst: x.t.etikett }), x.input]); }).concat([el('div', { style: 'margin-bottom:24px' }, [knapp, m])]))
+    ]);
+  }
+
+  // ---------- Besøk (Vercel Web Analytics via /api/statistikk)
+
+  function hentStatistikk() {
+    stat = null;
+    send('/api/statistikk', { pin: pin, dager: statDager }).then(function (res) {
+      // Mangler API-filen (404) eller tokenet, vises ingen besøkstall.
+      if (res.status === 404 || res.kode === 'ikke-koblet' || res.status === 405) { statKoblet = false; stat = null; tegn(); return; }
+      statKoblet = true;
+      stat = res.ok ? res : { feil: res.feil || res.error || 'Fikk ikke hentet besøkstallene.' };
+      tegn();
+    });
+  }
+
+  var KILDER = { '': 'Direkte eller ukjent', 'google.com': 'Google', 'bing.com': 'Bing', 'duckduckgo.com': 'DuckDuckGo', 'l.instagram.com': 'Instagram', 'instagram.com': 'Instagram', 'facebook.com': 'Facebook', 'm.facebook.com': 'Facebook', 'l.facebook.com': 'Facebook', 'lm.facebook.com': 'Facebook', 'linkedin.com': 'LinkedIn', 'lnkd.in': 'LinkedIn', 'com.google.android.googlequicksearchbox': 'Google-appen' };
+  function kildenavn(k) { return KILDER[k] || String(k).replace(/^www\./, ''); }
+  function sidenavnSti(sti) { return sti === '/' ? 'Forsiden' : sti; }
+  function heltall(n) { return Number(n || 0).toLocaleString('nb-NO'); }
+
+  function topp5(tittel, rader, navnFn) {
+    var maks = rader.reduce(function (m, r) { return Math.max(m, r.visninger); }, 0) || 1;
+    return el('div', { class: 'kort topp5' }, [el('h3', { tekst: tittel }), rader.length ? el('ol', {}, rader.slice(0, 5).map(function (r) {
+      return el('li', {}, [el('span', { tekst: navnFn(r) }), el('em', { tekst: heltall(r.visninger) }), el('s', { 'aria-hidden': 'true' }, [el('i', { style: 'width:' + Math.round(r.visninger / maks * 100) + '%' })])]);
+    })) : el('p', { class: 'fotnote', tekst: 'Ingen tall ennå.' })]);
+  }
+
+  function tegnStatistikk() {
+    var boks = el('section', { class: 'del' });
+    var periode = el('div', { class: 'periode', role: 'group', 'aria-label': 'Periode' }, [7, 30, 90].map(function (d) {
+      return el('button', { type: 'button', 'aria-pressed': String(d === statDager), tekst: d + ' dager', onclick: function () { if (d === statDager) return; statDager = d; hentStatistikk(); tegn(); } });
+    }));
+    boks.appendChild(el('div', { class: 'del__hode' }, [el('h2', { tekst: 'Besøk på siden' }), periode]));
+    if (stat === null) { boks.appendChild(melding('Henter besøkstallene …')); return boks; }
+    if (stat.feil) { boks.appendChild(melding(stat.feil, 'feil')); return boks; }
+
+    var mobil = 0, alle = 0;
+    stat.enheter.forEach(function (e) { alle += e.visninger; if (e.enhet === 'mobile') mobil += e.visninger; });
+    var endring = null;
+    if (stat.forrige > 0) {
+      var p = Math.round((stat.besokende - stat.forrige) / stat.forrige * 100);
+      endring = (p > 0 ? '+' : p < 0 ? '−' : '±') + Math.abs(p) + ' % fra de ' + stat.dager + ' dagene før';
+    }
+    boks.appendChild(el('div', { class: 'kort besok' }, [
+      el('div', {}, [el('b', { tekst: heltall(stat.besokende) }), el('span', { tekst: 'besøkende' }), endring ? el('em', { class: 'endring', tekst: endring }) : null].filter(Boolean)),
+      el('div', {}, [el('b', { tekst: heltall(stat.visninger) }), el('span', { tekst: 'sider vist' })]),
+      el('div', {}, [el('b', { tekst: alle ? Math.round(mobil / alle * 100) + ' %' : '–' }), el('span', { tekst: 'fra mobil' })])
+    ]));
+
+    // Besøkende per dag: én serie, så tittelen navngir den og ingen tegnforklaring trengs.
+    var dager = stat.perDag;
+    var maks = dager.reduce(function (m, d) { return Math.max(m, d.besokende); }, 0) || 1;
+    var tips = el('div', { class: 'tips', hidden: true });
+    var kortDato = function (iso, lang) { return new Date(iso + 'T12:00:00').toLocaleDateString('nb-NO', lang ? { weekday: 'short', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short' }); };
+    var graf = el('div', { class: 'kort graf' }, [
+      el('h3', { tekst: 'Besøkende per dag' }),
+      el('div', { class: 'stolper', 'aria-hidden': 'true' }, dager.map(function (d) {
+        var tekst = kortDato(d.dato, true) + ': ' + heltall(d.besokende) + ' besøkende';
+        return el('div', { class: 'stolpe', onmouseenter: function (e) {
+          var r = e.currentTarget.getBoundingClientRect(), g = graf.getBoundingClientRect();
+          tips.textContent = tekst; tips.hidden = false;
+          tips.style.left = Math.min(Math.max(r.left - g.left + r.width / 2, 70), g.width - 70) + 'px';
+          tips.style.top = (r.bottom - g.top - r.height * (d.besokende / maks)) + 'px';
+        }, onmouseleave: function () { tips.hidden = true; } }, [el('i', { style: 'height:' + (d.besokende / maks * 100) + '%' })]);
+      })),
+      dager.length ? el('div', { class: 'akse', 'aria-hidden': 'true' }, [el('span', { tekst: kortDato(dager[0].dato) }), el('span', { tekst: 'høyest ' + heltall(maks) }), el('span', { tekst: kortDato(dager[dager.length - 1].dato) })]) : null,
+      el('table', { class: 'sr-only' }, [el('caption', { tekst: 'Besøkende per dag' }), el('tbody', {}, dager.map(function (d) { return el('tr', {}, [el('th', { tekst: kortDato(d.dato, true) }), el('td', { tekst: String(d.besokende) })]); }))]),
+      tips
+    ].filter(Boolean));
+    boks.appendChild(graf);
+
+    boks.appendChild(el('div', { class: 'topp5-par' }, [
+      topp5('Mest besøkte sider', stat.sider, function (r) { return sidenavnSti(r.sti); }),
+      topp5('Hvor de kom fra', stat.kilder, function (r) { return kildenavn(r.kilde); })
+    ]));
+    boks.appendChild(el('p', { class: 'fotnote', tekst: (stat.eksempel ? 'Eksempeltall: dette er den lokale testserveren. ' : '') + 'Tallene kommer fra Vercel, uten informasjonskapsler. En som kommer tilbake en annen dag, telles på nytt.' }));
+    return boks;
   }
 
   start();

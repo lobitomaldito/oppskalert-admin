@@ -205,6 +205,29 @@ function dev() {
       return;
     }
 
+    // Besøkstall: eksempeltall lokalt, så panelet kan ses uten Vercel-token.
+    if (req.method === 'POST' && req.url === '/api/statistikk') {
+      const biter = [];
+      req.on('data', (c) => biter.push(c));
+      req.on('end', () => {
+        let kropp;
+        try { kropp = JSON.parse(Buffer.concat(biter).toString()); } catch (e) { return svar(400, { ok: false, feil: 'Ugyldig JSON.' }); }
+        const sjekk = checkPin(req, kropp.pin, PIN);
+        if (!sjekk.ok) return svar(sjekk.status, { ok: false, feil: sjekk.error });
+        const dager = [7, 30, 90].includes(Number(kropp.dager)) ? Number(kropp.dager) : 30;
+        const perDag = Array.from({ length: dager }, (_, i) => {
+          const d = new Date(Date.now() - (dager - 1 - i) * 864e5);
+          return { dato: d.toISOString().slice(0, 10), besokende: 20 + Math.round(18 * Math.sin(i / 2) + (i % 7 === 5 ? 25 : 0)) };
+        });
+        const besokende = perDag.reduce((s, d) => s + d.besokende, 0);
+        return svar(200, { ok: true, eksempel: true, dager, besokende, forrige: Math.round(besokende * 0.85), visninger: Math.round(besokende * 1.9), perDag,
+          sider: [{ sti: '/', visninger: 278 }, { sti: '/om', visninger: 120 }, { sti: '/kontakt', visninger: 53 }],
+          kilder: [{ kilde: '', visninger: 300 }, { kilde: 'google.com', visninger: 190 }, { kilde: 'l.instagram.com', visninger: 25 }],
+          enheter: [{ enhet: 'mobile', visninger: 460 }, { enhet: 'desktop', visninger: 190 }] });
+      });
+      return;
+    }
+
     if (req.method === 'POST' && req.url === '/api/nyhetsbrev') {
       const biter = [];
       req.on('data', (c) => biter.push(c));

@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, cpSync, existsSync, rmSync } from 'node:fs';
 import { join, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lesPanel, lagPanel, bakDatoer, DATOSKRIPT } from './panel.mjs';
+import { lesPanel, lagPanel, lesNettsted, bakDatoer, DATOSKRIPT } from './panel.mjs';
 import { parse } from 'node-html-parser';
 import { lagOppslag } from './mirror.mjs';
 import { bakeTekst, bakeBilder, bakeLister, settStilProp, settFokuspunkt } from './bake.mjs';
@@ -237,6 +237,7 @@ export function build(config = {}) {
   let sider = 0, treff = 0, innlegg = 0;
   const innleggStier = [];
   const panelFunn = [];
+  let nettsted = { navn: '', fonter: [] };
   const etiketter = {};
 
   for (const fil of readdirSync(TPL)) {
@@ -258,6 +259,7 @@ export function build(config = {}) {
     const slaOpp = lagOppslag(lastInnhold(side), lastInnhold);
     // Panelet trenger malens eget standardinnhold, saa merkene leses foer bakingen.
     panelFunn.push(lesPanel(dom, side));
+    if (side === 'index') nettsted = lesNettsted(dom);
 
     treff += bakeTekst(dom, slaOpp);
     treff += bakeBilder(dom, slaOpp);
@@ -315,7 +317,14 @@ export function build(config = {}) {
       innleggStier.push(`/${navn}/${post.slug}/`);
     });
   }
-  const panel = lagPanel(panelFunn);
+  const panel = { nettsted: nettsted.navn, ...lagPanel(panelFunn) };
+  // Admin-sidene bruker sidens egne fonter (se lesNettsted i panel.mjs).
+  for (const f of ['panel.html', 'samling.html']) {
+    const sti = join(DIST, 'admin', f);
+    if (!existsSync(sti)) continue;
+    const lenker = nettsted.fonter.map((h) => `<link rel="stylesheet" href="${h.replace(/"/g, '&quot;')}">`).join('\n');
+    writeFileSync(sti, readFileSync(sti, 'utf8').replace('<!-- sidens-fonter -->', lenker));
+  }
   if (panel.faner.length || panel.omtaler.length || panel.nyhetsbrev) {
     writeFileSync(join(DIST, 'admin', 'panel.json'), JSON.stringify(panel, null, 2));
   }

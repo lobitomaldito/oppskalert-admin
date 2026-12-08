@@ -21,6 +21,9 @@
 //   data-panel-nyhetsbrev        på et påmeldingsskjema: fanen «Nyhetsbrev»
 //                                med påmeldingene fra /api/nyhetsbrev.
 //   data-panel-type="stjerner"   1 til 5 stjerner, velges i panelet.
+//   data-panel-statistikk        på et data-panel-element: besøkstallene fra
+//                                /api/statistikk vises øverst i den fanen.
+//                                Uten merket får de en egen fane «Besøk».
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -59,7 +62,8 @@ function verdierI(kort) {
 }
 
 export function lesPanel(dom, side) {
-  const funn = { lister: [], tekster: [], omtaler: [], nyhetsbrev: !!dom.querySelector('[data-panel-nyhetsbrev]') };
+  const stat = dom.querySelector('[data-panel-statistikk][data-panel]');
+  const funn = { lister: [], tekster: [], omtaler: [], nyhetsbrev: !!dom.querySelector('[data-panel-nyhetsbrev]'), statistikk: stat ? stat.getAttribute('data-panel') : null };
   for (const liste of dom.querySelectorAll('[data-editable-list]')) {
     if (iSpeil(liste)) continue;
     const kort = liste.querySelectorAll('[data-list-item]');
@@ -93,15 +97,17 @@ export function lagPanel(alle) {
   };
   const omtaler = [];
   let nyhetsbrev = false;
+  let statistikk = null;
   for (const funn of alle) {
     nyhetsbrev = nyhetsbrev || !!funn.nyhetsbrev;
+    statistikk = statistikk || funn.statistikk || null;
     for (const l of funn.lister) { const { fane: n, rekke, ...rest } = l; fane(n, rekke).lister.push(rest); }
     for (const t of funn.tekster) { const { fane: n, rekke, ...rest } = t; fane(n, rekke).tekster.push(rest); }
     omtaler.push(...funn.omtaler);
   }
   // data-panel-rekke styrer rekkefoelgen; uten den kommer fanene som de dukker opp.
   faner.sort((a, b) => a.rekke - b.rekke);
-  return { faner: faner.map(({ rekke, ...f }) => f), omtaler, nyhetsbrev };
+  return { faner: faner.map(({ rekke, ...f }) => f), omtaler, nyhetsbrev, statistikk };
 }
 
 export function iDag(d = new Date()) {
@@ -126,3 +132,14 @@ export function bakDatoer(dom, idag = iDag()) {
 // Skjuler kort med en dato som har passert siden siste bygg. Kjører for alle
 // besøkende, så det er bevisst lite og uten avhengigheter.
 export const DATOSKRIPT = '<script>(function(){var d=new Date(),t=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);document.querySelectorAll("[data-dato]").forEach(function(e){if(e.getAttribute("data-dato")<t)e.remove()})})()</script>';
+
+// Navnet øverst i panelet og lenkene til sidens egne fonter, fra forsidens mal.
+// «Kari Nordmann | Psykolog i Oslo» gir «Kari Nordmann». Fontlenkene er
+// stilark med «font» i adressen, så panelet kan bruke sidens skrifter.
+export function lesNettsted(dom) {
+  const tittel = (dom.querySelector('title')?.text || '').split(/\s+[|\u2013\u2014-]\s+/)[0].trim();
+  const fonter = dom.querySelectorAll('link[rel="stylesheet"][href]')
+    .map((l) => l.getAttribute('href'))
+    .filter((h) => /font/i.test(h) && /^\/[^/]/.test(h));
+  return { navn: tittel, fonter };
+}

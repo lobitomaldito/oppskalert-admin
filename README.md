@@ -107,10 +107,17 @@ Et prosjekt får en rettelse først når avhengigheten peker på den nye taggen.
 Bytt taggen og installer på nytt, kjør så `doctor` og bygget:
 
 ```bash
-npm i "github:lobitomaldito/oppskalert-admin#v1.9.2"
+npm i "github:lobitomaldito/oppskalert-admin#v1.11.0"
 npx oppskalert-admin doctor .
 node build.mjs
 ```
+
+**v1.11.0:** kontrollpanelet har fått nytt utseende: mørk meny til venstre med
+ikoner, store overskrifter og kort, og fargene og fontene hentes fra sidens egen
+`tokens.css` (se «Utseende» under «Kontrollpanel»). Ny fane med besøkstall fra
+Vercel Web Analytics, opt-in med `data-panel-statistikk` og `api/statistikk.js`.
+Ingenting må endres i et prosjekt som oppgraderer: uten tokens får panelet
+nøytrale farger, uten merket ingen besøkstall.
 
 **v1.9.2:** under redigering navigerer et trykk aldri bort fra et listeelement
 som ligger i en lenke (kort som lenker til en underside), heller ikke fra et
@@ -697,6 +704,7 @@ panelet og er låst for inline-redigering, så de har én eier.
 | `data-panel-type="lang"` | felt i kortet | Flere linjer. |
 | `data-panel-type="stjerner"` | felt i kortet | Velg 1 til 5 stjerner. Lagres som HTML: tallet for skjermlesere (`.sr-only`) og ★☆ for øyet. Tomt felt = ingen stjerner. |
 | `data-panel-nyhetsbrev` | påmeldingsskjema | Fanen **Nyhetsbrev** med påmeldingene fra `/api/nyhetsbrev`: last ned som CSV, kopier adressene, fjern. |
+| `data-panel-statistikk` | et felt i fanen | Besøkstall fra Vercel øverst i fanen feltet ligger i. Uten merket får panelet en egen fane **Besøk** når API-et svarer. Se «Besøkstall». |
 | `data-panel-omtaler` | omtaleliste | En godkjent omtale kan legges her. Med verdi (`="Konferansier"`) er lista bare forhåndsvalgt når kunden valgte det oppdraget. |
 
 ### Omtaler fra kundene
@@ -730,6 +738,43 @@ kundens egen tjeneste: lista lastes ned derfra.
 
 Miljøvariabler: `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY` (delt i
 Vercel-teamet, koble dem til prosjektet), `GITHUB_REPO`, `ADMIN_PIN`.
+
+### Besøkstall
+
+```js
+// api/statistikk.js i prosjektet
+export { default } from 'oppskalert-admin/api/statistikk.js';
+```
+
+Henter besøkende per dag, sider vist, andel fra mobil, mest besøkte sider og
+hvor besøkende kom fra, for 7, 30 eller 90 dager, fra Vercel Web Analytics
+(`/v2/observability/query`). Svaret holdes ti minutter i minnet. Krever at Web
+Analytics er slått på i Vercel-prosjektet.
+
+| Variabel | Påkrevd | Beskrivelse |
+|---|---|---|
+| `VERCEL_STATISTIKK_TOKEN` | ja | Vercel-token med lesetilgang til teamet. Mangler den, viser panelet ingen besøkstall. |
+| `STATISTIKK_DOMENE` | nei | Domenet som telles, f.eks. `kunde.no` (www. tas med). Standard er `VERCEL_PROJECT_PRODUCTION_URL`. |
+
+`VERCEL_PROJECT_ID` settes av Vercel selv. `oppskalert-admin dev` svarer med
+eksempeltall, merket som det i panelet.
+
+### Utseende
+
+Panelet bruker sidens `/css/tokens.css`. Alle variablene er valgfrie:
+
+| Variabel | Brukes til |
+|---|---|
+| `--adm-flate` / `--adm-tekst` | menyen til venstre og teksten i den |
+| `--adm-aksent` | valgt fane i menyen |
+| `--adm-knapp` / `--adm-knapp-tekst` | hovedknappene |
+| `--adm-papir` / `--adm-blekk` | bakgrunnen og teksten i panelet |
+| `--adm-font-overskrift` / `--adm-font-tekst` | fontene |
+| `--adm-fare` / `--adm-ok` | fjern og lagret |
+
+Bygget kopierer sidens lokale font-stilark (`<link rel="stylesheet">` med «font»
+i stien) fra `templates/index.html` inn i panelet, så fontene finnes der. Navnet
+øverst i menyen er tittelen på forsiden, fram til ` | ` eller tankestrek.
 
 ### API
 

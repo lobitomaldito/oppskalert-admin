@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from 'node-html-parser';
-import { lesPanel, lagPanel, bakDatoer, iDag } from '../build/panel.mjs';
+import { lesPanel, lagPanel, lesNettsted, bakDatoer, iDag } from '../build/panel.mjs';
 import { bakeLister } from '../build/bake.mjs';
 
 const MAL = `<body>
@@ -78,4 +78,17 @@ test('data-panel-nyhetsbrev gir fanen Nyhetsbrev, også uten andre faner', () =>
 test('stjernefelt får typen stjerner', () => {
   const funn = lesPanel(parse('<ul data-editable-list="o" data-panel="Omtaler"><li data-list-item><p data-list-field="tekst">Bra</p><span data-list-field="stjerner" data-panel-type="stjerner"></span></li></ul>'), 'index');
   assert.deepEqual(funn.lister[0].felt.map((f) => [f.navn, f.type]), [['tekst', 'tekst'], ['stjerner', 'stjerner']]);
+});
+
+test('data-panel-statistikk velger fanen besøkstallene vises i', () => {
+  const dom = parse('<body><span data-edit="tall" data-panel="Nøkkeltall" data-panel-statistikk>5</span></body>');
+  assert.equal(lagPanel([lesPanel(dom, 'index')]).statistikk, 'Nøkkeltall');
+  assert.equal(lagPanel([lesPanel(parse(MAL), 'index')]).statistikk, null);
+});
+
+test('lesNettsted gir navnet fra tittelen og bare lokale fontstilark', () => {
+  const dom = parse(`<html><head><title>Cécile Moroni | Konferansier og stand-up</title>
+<link rel="stylesheet" href="/css/tokens.css"><link rel="stylesheet" href="/css/fonter.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=X"></head></html>`);
+  assert.deepEqual(lesNettsted(dom), { navn: 'Cécile Moroni', fonter: ['/css/fonter.css'] });
 });
