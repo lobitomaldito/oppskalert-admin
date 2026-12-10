@@ -107,10 +107,16 @@ Et prosjekt får en rettelse først når avhengigheten peker på den nye taggen.
 Bytt taggen og installer på nytt, kjør så `doctor` og bygget:
 
 ```bash
-npm i "github:lobitomaldito/oppskalert-admin#v1.11.0"
+npm i "github:lobitomaldito/oppskalert-admin#v1.12.1"
 npx oppskalert-admin doctor .
 node build.mjs
 ```
+
+**v1.12.1:** fanen «Bestillinger» i panelet. Merk et bestillingsskjema med
+`data-panel-bestillinger`, og legg `export { default } from 'oppskalert-admin/api/bestillinger.js'`
+i `api/bestillinger.js`. Sidens eget betalingsendepunkt skriver radene i Supabase-tabellen
+`bestillinger` (status venter, betalt, sendt; `oppskalert-admin/api/_supabase.mjs` kan importeres),
+panelet viser de betalte og lar kunden merke dem sendt. (v1.12.0 manglet eksportene.)
 
 **v1.11.0:** kontrollpanelet har fått nytt utseende: mørk meny til venstre med
 ikoner, store overskrifter og kort, og fargene og fontene hentes fra sidens egen
