@@ -8,6 +8,8 @@
      (/api/save med sider), og merker den publisert.
    - Nyhetsbrev (data-panel-nyhetsbrev i en mal): påmeldingene fra
      /api/nyhetsbrev, med nedlasting som CSV-fil og fjerning.
+   - Bestillinger (data-panel-bestillinger i en mal): betalte bestillinger fra
+     /api/bestillinger, som kunden merker som sendt.
    - Én fane per data-panel-verdi: listene i fanen redigeres som skjema
      (legg til, endre, flytt, fjern) og tekstfeltene som enkle felt.
 
@@ -27,6 +29,7 @@
   var innhold = {};      // side -> content/<side>.json
   var omtaler = null;    // nye omtaler, eller null foer de er hentet
   var pameldte = null;   // nyhetsbrev-paameldinger, eller null foer de er hentet
+  var ordrer = null;     // betalte bestillinger, eller null foer de er hentet
   var forhand = {};      // opplastet sti -> data-url, saa nye bilder vises foer bygget
   var aktiv = '';
   var statKoblet = false; // /api/statistikk svarte med tall eller en ekte feil
@@ -50,6 +53,7 @@
     ned: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
     pluss: '<path d="M5 12h14"/><path d="M12 5v14"/>',
     hake: '<path d="M20 6 9 17l-5-5"/>',
+    pakke: '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/>',
     stjerne: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>'
   };
   function ikon(navn, str) {
@@ -61,6 +65,7 @@
     var s = String(n).toLowerCase();
     if (/omtal|sitat/.test(s)) return 'omtale';
     if (/nyhetsbrev/.test(s)) return 'post';
+    if (/bestilling|ordre/.test(s)) return 'pakke';
     if (/besøk|statist|tall/.test(s)) return 'tall';
     if (/show|forestill|arrangement|kalender|konsert|kurs/.test(s)) return 'show';
     if (/logo|kunde|partner/.test(s)) return 'logo';
@@ -193,10 +198,11 @@
         document.body.classList.remove('ute');
         if (panel.nettsted) { nettstedEl.textContent = panel.nettsted; document.title = 'Kontrollpanel | ' + panel.nettsted; }
         hentStatistikk();
-        aktiv = decodeURIComponent(location.hash.slice(1)) || (panel.omtaler.length ? 'Omtaler' : panel.faner.length ? panel.faner[0].navn : 'Nyhetsbrev');
+        aktiv = decodeURIComponent(location.hash.slice(1)) || (panel.bestillinger ? 'Bestillinger' : panel.omtaler.length ? 'Omtaler' : panel.faner.length ? panel.faner[0].navn : 'Nyhetsbrev');
         tegn();
         if (panel.omtaler.length) hentOmtaler();
         if (panel.nyhetsbrev) hentPameldte();
+        if (panel.bestillinger) hentOrdrer();
       });
     }).catch(function (res) {
       if (res && (res.status === 401 || res.status === 429)) { settPin(''); pin = ''; return visLogin(res.error); }
@@ -220,16 +226,26 @@
     });
   }
 
+  function hentOrdrer() {
+    send('/api/bestillinger', { pin: pin, handling: 'liste' }).then(function (res) {
+      ordrer = res.ok ? res.bestillinger : [];
+      if (!res.ok) ordrer.feil = res.feil || 'Fikk ikke hentet bestillingene.';
+      tegn();
+    });
+  }
+
   // ---------- Tegning
 
   var INGRESS = {
     Omtaler: 'Omtaler kundene har skrevet på siden. De vises ikke for andre før du trykker Publiser.',
     'Besøk': 'Hvor mange som har vært inne på siden, og hvor de kom fra.',
+    Bestillinger: 'Betalte bestillinger fra siden. Pengene er trukket i Vipps. Send varen til adressen, og trykk Sendt når den er postet.',
     Nyhetsbrev: 'De som har meldt seg på nyhetsbrevet. Last ned lista og legg den inn i tjenesten du sender fra. Ber noen om å bli fjernet, trykker du Fjern.'
   };
 
   function tegn() {
     var navn = [];
+    if (panel.bestillinger) navn.push('Bestillinger');
     if (panel.omtaler.length) navn.push('Omtaler');
     panel.faner.forEach(function (f) { navn.push(f.navn); });
     var egenBesok = statKoblet && !(panel.statistikk && navn.indexOf(panel.statistikk) > -1);
@@ -238,7 +254,8 @@
     if (navn.indexOf(aktiv) < 0) aktiv = navn[0];
 
     fanerEl.replaceChildren.apply(fanerEl, navn.map(function (n) {
-      var antall = n === 'Omtaler' && omtaler && omtaler.length ? el('span', { class: 'teller', tekst: String(omtaler.length) }) : null;
+      var tall = n === 'Omtaler' && omtaler ? omtaler.length : n === 'Bestillinger' && ordrer ? ordrer.filter(function (o) { return o.status === 'betalt'; }).length : 0;
+      var antall = tall ? el('span', { class: 'teller', tekst: String(tall) }) : null;
       return el('button', { type: 'button', 'aria-current': n === aktiv ? 'page' : false, onclick: function () {
         aktiv = n; history.replaceState(null, '', '#' + encodeURIComponent(n)); tegn(); window.scrollTo(0, 0);
       } }, [ikon(fanIkon(n)), el('span', { tekst: n }), antall].filter(Boolean));
@@ -247,6 +264,7 @@
     var innholdEl;
     if (aktiv === 'Omtaler') innholdEl = tegnOmtaler();
     else if (aktiv === 'Nyhetsbrev') innholdEl = tegnNyhetsbrev();
+    else if (aktiv === 'Bestillinger') innholdEl = tegnBestillinger();
     else if (aktiv === 'Besøk') innholdEl = tegnStatistikk();
     else {
       innholdEl = tegnFane(panel.faner.filter(function (f) { return f.navn === aktiv; })[0]);
@@ -390,6 +408,44 @@
       ul.appendChild(rad);
     });
     boks.appendChild(ul);
+    return boks;
+  }
+
+  // ---------- Bestillinger
+
+  function tegnBestillinger() {
+    var boks = el('div');
+    if (ordrer === null) { boks.appendChild(melding('Henter bestillingene …')); return boks; }
+    if (ordrer.feil) { boks.appendChild(melding(ordrer.feil, 'feil')); return boks; }
+    if (!ordrer.length) { boks.appendChild(melding('Ingen bestillinger ennå.')); return boks; }
+    var dato = function (v) { return new Date(v).toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', year: 'numeric' }); };
+    [['betalt', 'Skal sendes'], ['sendt', 'Sendt']].forEach(function (gruppe) {
+      var liste = ordrer.filter(function (o) { return o.status === gruppe[0]; });
+      if (!liste.length) return;
+      var del = el('section', { class: 'del' }, [el('h2', { tekst: gruppe[1] + ' (' + liste.length + ')' })]);
+      var ul = el('ul', { class: 'liste' });
+      liste.forEach(function (o) {
+        var linjer = [
+          el('p', {}, [el('strong', { tekst: o.antall + ' × ' + o.vare }), document.createTextNode(' · ' + (o.belop_ore / 100).toLocaleString('nb-NO') + ' kr · ' + o.ordre)]),
+          el('p', { tekst: o.navn + ', ' + o.adresse + ', ' + o.postnr + ' ' + o.sted }),
+          el('p', { class: 'dempet', tekst: o.epost + ' · ' + o.telefon + ' · betalt ' + dato(o.betalt) + (o.sendt ? ' · sendt ' + dato(o.sendt) : '') })
+        ];
+        if (o.melding) linjer.push(el('p', { class: 'dempet', tekst: '«' + o.melding + '»' }));
+        var rad = el('li', { class: 'rad rad--uten-bilde' }, [el('div', {}, linjer)]);
+        if (o.status === 'betalt') {
+          linjer.push(el('div', { class: 'knapper' }, [el('button', { type: 'button', class: 'knapp', tekst: 'Sendt', onclick: function () {
+            send('/api/bestillinger', { pin: pin, handling: 'sendt', id: o.id }).then(function (res) {
+              if (!res.ok) { rad.appendChild(melding(res.feil || 'Fikk ikke lagret.', 'feil')); return; }
+              o.status = 'sendt'; o.sendt = new Date().toISOString(); tegn();
+            });
+          } })]));
+          rad.firstChild.appendChild(linjer[linjer.length - 1]);
+        }
+        ul.appendChild(rad);
+      });
+      del.appendChild(ul);
+      boks.appendChild(del);
+    });
     return boks;
   }
 

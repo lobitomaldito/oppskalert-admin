@@ -325,7 +325,7 @@ export function build(config = {}) {
     const lenker = nettsted.fonter.map((h) => `<link rel="stylesheet" href="${h.replace(/"/g, '&quot;')}">`).join('\n');
     writeFileSync(sti, readFileSync(sti, 'utf8').replace('<!-- sidens-fonter -->', lenker));
   }
-  if (panel.faner.length || panel.omtaler.length || panel.nyhetsbrev) {
+  if (panel.faner.length || panel.omtaler.length || panel.nyhetsbrev || panel.bestillinger) {
     writeFileSync(join(DIST, 'admin', 'panel.json'), JSON.stringify(panel, null, 2));
   }
   if (Object.keys(skjema).length) {

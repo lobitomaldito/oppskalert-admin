@@ -20,6 +20,8 @@
 //   data-list-href="felt"        lenke i kortet (bake.mjs setter href).
 //   data-panel-nyhetsbrev        på et påmeldingsskjema: fanen «Nyhetsbrev»
 //                                med påmeldingene fra /api/nyhetsbrev.
+//   data-panel-bestillinger      på et bestillingsskjema: fanen «Bestillinger»
+//                                med de betalte bestillingene fra /api/bestillinger.
 //   data-panel-type="stjerner"   1 til 5 stjerner, velges i panelet.
 //   data-panel-statistikk        på et data-panel-element: besøkstallene fra
 //                                /api/statistikk vises øverst i den fanen.
@@ -63,7 +65,7 @@ function verdierI(kort) {
 
 export function lesPanel(dom, side) {
   const stat = dom.querySelector('[data-panel-statistikk][data-panel]');
-  const funn = { lister: [], tekster: [], omtaler: [], nyhetsbrev: !!dom.querySelector('[data-panel-nyhetsbrev]'), statistikk: stat ? stat.getAttribute('data-panel') : null };
+  const funn = { lister: [], tekster: [], omtaler: [], nyhetsbrev: !!dom.querySelector('[data-panel-nyhetsbrev]'), bestillinger: !!dom.querySelector('[data-panel-bestillinger]'), statistikk: stat ? stat.getAttribute('data-panel') : null };
   for (const liste of dom.querySelectorAll('[data-editable-list]')) {
     if (iSpeil(liste)) continue;
     const kort = liste.querySelectorAll('[data-list-item]');
@@ -97,9 +99,11 @@ export function lagPanel(alle) {
   };
   const omtaler = [];
   let nyhetsbrev = false;
+  let bestillinger = false;
   let statistikk = null;
   for (const funn of alle) {
     nyhetsbrev = nyhetsbrev || !!funn.nyhetsbrev;
+    bestillinger = bestillinger || !!funn.bestillinger;
     statistikk = statistikk || funn.statistikk || null;
     for (const l of funn.lister) { const { fane: n, rekke, ...rest } = l; fane(n, rekke).lister.push(rest); }
     for (const t of funn.tekster) { const { fane: n, rekke, ...rest } = t; fane(n, rekke).tekster.push(rest); }
@@ -107,7 +111,7 @@ export function lagPanel(alle) {
   }
   // data-panel-rekke styrer rekkefoelgen; uten den kommer fanene som de dukker opp.
   faner.sort((a, b) => a.rekke - b.rekke);
-  return { faner: faner.map(({ rekke, ...f }) => f), omtaler, nyhetsbrev, statistikk };
+  return { faner: faner.map(({ rekke, ...f }) => f), omtaler, nyhetsbrev, bestillinger, statistikk };
 }
 
 export function iDag(d = new Date()) {
