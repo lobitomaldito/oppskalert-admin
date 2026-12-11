@@ -92,3 +92,11 @@ test('lesNettsted gir navnet fra tittelen og bare lokale fontstilark', () => {
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=X"></head></html>`);
   assert.deepEqual(lesNettsted(dom), { navn: 'Cécile Moroni', fonter: ['/css/fonter.css'] });
 });
+
+test('data-panel-synk gir lista en hente-knapp med egen tekst', () => {
+  const mal = '<ul data-editable-list="show" data-panel="Show" data-panel-synk="/api/linktree" data-panel-synk-tekst="Hent show fra Linktree"><li data-list-item><span data-list-field="navn">A</span></li></ul>';
+  const [l] = lesPanel(parse(mal), 'stand-up').lister;
+  assert.equal(l.synk, '/api/linktree');
+  assert.equal(l.synkTekst, 'Hent show fra Linktree');
+  assert.equal(lesPanel(parse(MAL), 'stand-up').lister[0].synk, undefined);
+});

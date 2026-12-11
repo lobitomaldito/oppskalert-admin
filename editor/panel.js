@@ -520,10 +520,21 @@
         leggTil.disabled = true;
         var forste = ny.querySelector('input,textarea,select'); if (forste) forste.focus();
       } }, [ikon('pluss', 18), 'Legg til']);
+      // data-panel-synk: henter lista fra en annen kilde (f.eks. Linktree) og lagrer den.
+      var synk = l.synk ? el('button', { type: 'button', class: 'knapp', tekst: l.synkTekst, onclick: function () {
+        if (endret && !confirm('Endringer du ikke har lagret, blir erstattet. Hente likevel?')) return;
+        synk.disabled = true; synk.textContent = 'Henter …'; m.className = 'melding'; m.textContent = '';
+        send(l.synk, { pin: pin }).then(function (res) {
+          synk.disabled = false; synk.textContent = l.synkTekst;
+          if (!res.ok) { m.className = 'melding melding--feil'; m.textContent = res.error || res.feil || 'Hentingen feilet.'; return; }
+          if (res.poster) { poster = res.poster; innhold[l.side] = innhold[l.side] || {}; innhold[l.side][l.liste] = kopi(poster); endret = false; tegnPaa(); }
+          m.className = 'melding melding--ok'; m.textContent = res.melding || 'Hentet.';
+        });
+      } }) : null;
       var lagre = el('div', { class: 'lagre' }, [el('button', { type: 'button', class: 'stor', tekst: 'Lagre endringene', disabled: !endret, onclick: lagreListe })]);
       // replaceChildren skriver null som teksten «null», saa tomme deler filtreres bort.
       boks.replaceChildren.apply(boks, [
-        el('div', { class: 'del__hode' }, [el('h2', { tekst: l.etikett || (aktiv + (l.side !== 'index' ? ' på ' + sidenavn(l.side) : '')) }), leggTil]),
+        el('div', { class: 'del__hode' }, [el('h2', { tekst: l.etikett || (aktiv + (l.side !== 'index' ? ' på ' + sidenavn(l.side) : '')) }), el('div', { class: 'knapper' }, [synk, leggTil].filter(Boolean))]),
         datofelt ? el('p', { class: 'ingress', tekst: 'Det som har vært, forsvinner fra siden av seg selv.' }) : null,
         ul, endret ? lagre : null, m
       ].filter(Boolean));

@@ -23,6 +23,9 @@
 //   data-panel-bestillinger      på et bestillingsskjema: fanen «Bestillinger»
 //                                med de betalte bestillingene fra /api/bestillinger.
 //   data-panel-type="stjerner"   1 til 5 stjerner, velges i panelet.
+//   data-panel-synk="/api/x"     på en data-panel-liste: knapp i fanen som sender
+//                                { pin } dit (f.eks. henting fra Linktree).
+//                                data-panel-synk-tekst er teksten på knappen.
 //   data-panel-statistikk        på et data-panel-element: besøkstallene fra
 //                                /api/statistikk vises øverst i den fanen.
 //                                Uten merket får de en egen fane «Besøk».
@@ -74,7 +77,8 @@ export function lesPanel(dom, side) {
     // dem siden viser, og panelet maa bygge videre paa dem, aldri paa en tom liste.
     const grunn = { side, liste: liste.getAttribute('data-editable-list'), etikett: liste.getAttribute('data-panel-etikett') || '', felt: felterI(kort[0]), standard: kort.map(verdierI) };
     if (liste.hasAttribute('data-panel')) {
-      funn.lister.push({ fane: liste.getAttribute('data-panel'), rekke: Number(liste.getAttribute('data-panel-rekke')) || 99, ...grunn });
+      const synk = liste.getAttribute('data-panel-synk');
+      funn.lister.push({ fane: liste.getAttribute('data-panel'), rekke: Number(liste.getAttribute('data-panel-rekke')) || 99, ...grunn, ...(synk ? { synk, synkTekst: liste.getAttribute('data-panel-synk-tekst') || 'Hent på nytt' } : {}) });
     }
     if (liste.hasAttribute('data-panel-omtaler')) {
       funn.omtaler.push({ ...grunn, oppdrag: liste.getAttribute('data-panel-omtaler') || '' });

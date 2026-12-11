@@ -107,10 +107,15 @@ Et prosjekt får en rettelse først når avhengigheten peker på den nye taggen.
 Bytt taggen og installer på nytt, kjør så `doctor` og bygget:
 
 ```bash
-npm i "github:lobitomaldito/oppskalert-admin#v1.12.1"
+npm i "github:lobitomaldito/oppskalert-admin#v1.13.0"
 npx oppskalert-admin doctor .
 node build.mjs
 ```
+
+**v1.13.0:** hente-knapp på en liste i panelet. `data-panel-synk="/api/x"` (og
+`data-panel-synk-tekst`) på en `data-panel`-liste gir en knapp som sender `{ pin }` til
+endepunktet. Svarer det `{ ok, poster, melding }`, vises de nye postene med en gang. Brukt til
+å hente show fra Linktree. `_git.mjs` og `_rateLimit.mjs` kan nå importeres.
 
 **v1.12.1:** fanen «Bestillinger» i panelet. Merk et bestillingsskjema med
 `data-panel-bestillinger`, og legg `export { default } from 'oppskalert-admin/api/bestillinger.js'`
