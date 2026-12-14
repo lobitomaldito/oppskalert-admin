@@ -70,7 +70,10 @@
 
   // Bildedata hoerer ikke hjemme i sessionStorage: for stort, og en ny fil maa
   // velges paa nytt etter omlasting (KONTRAKT.md). Teller dem saa flaten kan si fra.
-  function harBildedata(v) { return JSON.stringify(v).indexOf('data:') !== -1; }
+  // Bare ekte data-adresser (data:image/png;base64,...). Vanlig tekst som
+  // «Nøkkeldata: 12» skal lagres som annen tekst.
+  var DATAADRESSE = /data:[a-z]+\/[\w.+-]+;base64,/i;
+  function harBildedata(v) { return DATAADRESSE.test(JSON.stringify(v)); }
 
   function nokkel(o) {
     var deler = [o.nettsted, o.sprak, o.side, o.modul, o.liste || '', o.element || ''];

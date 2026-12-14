@@ -317,3 +317,12 @@ test('rydd fjerner utløpte og ødelagte utkast, ikke andre nøkler', () => {
   m.U.rydd({ naa: () => m.klokke.naa() + 9 * 3600_000 });
   likt([...m.ls.m.keys()], ['admin_pin']);
 });
+
+test('tekst med «data:» som ikke er en data-adresse lagres som vanlig tekst', () => {
+  const m = miljo();
+  const u = lagA(m);
+  u.endre('tittel', 'Nøkkeldata: 12 kunder');
+  m.klokke.flytt(500);
+  assert.equal(u.les().felt.tittel, 'Nøkkeldata: 12 kunder');
+  assert.equal(u.harBilderIMinnet(), false);
+});
