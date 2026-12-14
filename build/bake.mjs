@@ -21,6 +21,40 @@ export function settFokuspunkt(el, pos) {
   settStilProp(el, el.tagName === 'IMG' ? 'object-position' : 'background-position', pos);
 }
 
+// En bildeadresse er en sti eller en http(s)-/data:image-adresse uten
+// mellomrom, anførselstegn eller vinkelparenteser. Alt annet (vanlig tekst,
+// javascript:) bakes ikke inn: malens bilde blir stående.
+export function bildeErGyldig(v) {
+  return typeof v === 'string' && !/[\s"'<>]/.test(v) &&
+    (!/^[a-z][a-z0-9+.-]*:/i.test(v) || /^(https?:|data:image\/)/i.test(v));
+}
+
+// data-edit-lenke="tel:telefon" eller "mailto:epost" paa en lenke: href lages
+// fra feltet, saa knappen ringer det nye nummeret naar teksten endres.
+// Ugyldig verdi gir ingen href: hellere en doed lenke enn et gammelt nummer.
+export const LENKE = /^(tel|mailto):([\w.-]+)$/;
+export function lenkeFra(type, verdi) {
+  const t = String(verdi).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim();
+  if (type === 'tel') {
+    const sifre = t.replace(/[^\d]/g, '');
+    return sifre.length >= 3 ? `tel:${t.startsWith('+') ? '+' : ''}${sifre}` : null;
+  }
+  return /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(t) ? `mailto:${t}` : null;
+}
+export function bakeLenker(dom, slaOpp) {
+  let treff = 0;
+  for (const el of dom.querySelectorAll('[data-edit-lenke]')) {
+    const m = LENKE.exec(el.getAttribute('data-edit-lenke'));
+    if (!m) continue; // doctor feiler paa et ugyldig merke
+    const verdi = slaOpp(el, m[2]);
+    if (verdi == null) continue; // uten innhold staar malens href
+    const href = lenkeFra(m[1], verdi);
+    if (href) el.setAttribute('href', href); else el.removeAttribute('href');
+    treff++;
+  }
+  return treff;
+}
+
 export function bakeTekst(dom, slaOpp) {
   let treff = 0;
   for (const el of dom.querySelectorAll('[data-edit]')) {
@@ -52,7 +86,7 @@ export function bakeBilder(dom, slaOpp) {
     const alt = settAlt(el, slaOpp(el, `${nokkel}@alt`));
     if (url == null && !pos) { if (alt) treff++; continue; }
     treff++;
-    if (url != null) {
+    if (url != null && bildeErGyldig(url)) {
       if (el.tagName === 'IMG') el.setAttribute('src', url);
       else settStilProp(el, 'background-image', `url('${url}')`);
     }
@@ -107,7 +141,7 @@ export function bakeLister(dom, slaOpp) {
         // Tomt bildefelt (f.eks. en omtale uten logo): skjul bildet, ellers
         // viser kortet logoen til kortet som sto paa samme plass i malen.
         if (post[k] === '') { felt.setAttribute('hidden', ''); continue; }
-        if (post[k] != null) {
+        if (post[k] != null && bildeErGyldig(post[k])) {
           if (felt.tagName === 'IMG') {
             felt.setAttribute('src', post[k]);
             // «tittel» er bildets beskrivelse: editoren lagrer alt der naar lista

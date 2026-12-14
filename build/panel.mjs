@@ -94,6 +94,16 @@ export function lesPanel(dom, side) {
       funn.omtaler.push({ ...grunn, oppdrag: liste.getAttribute('data-panel-omtaler') || '' });
     }
   }
+  // Speil (data-content-src): hvilke felt fra en annen side som også vises
+  // her, saa «Vises på» i panelet nevner alle sidene, ikke bare eiersiden.
+  funn.speil = [];
+  for (const blokk of dom.querySelectorAll('[data-content-src]')) {
+    const kilde = blokk.getAttribute('data-content-src');
+    for (const el of [blokk, ...blokk.querySelectorAll('[data-edit], [data-edit-lenke]')]) {
+      const m = /^(?:tel|mailto):([\w.-]+)$/.exec(el.getAttribute('data-edit-lenke') || '');
+      for (const nokkel of [el.getAttribute('data-edit'), m && m[1]]) if (nokkel) funn.speil.push({ kilde, nokkel, side });
+    }
+  }
   for (const el of dom.querySelectorAll('[data-edit]')) {
     if (iSpeil(el) || !faneFor(el)) continue;
     funn.tekster.push({ fane: faneFor(el), rekke: rekkeFor(el), side, nokkel: el.getAttribute('data-edit'), etikett: el.getAttribute('data-panel-etikett') || innstilling(el) || stor(el.getAttribute('data-edit')), standard: el.innerHTML.trim() });
@@ -122,6 +132,11 @@ export function lagPanel(alle) {
     for (const l of funn.lister) { const { fane: n, rekke, ...rest } = l; fane(n, rekke).lister.push(rest); }
     for (const t of funn.tekster) { const { fane: n, rekke, ...rest } = t; fane(n, rekke).tekster.push(rest); }
     omtaler.push(...funn.omtaler);
+  }
+  const speil = alle.flatMap((f) => f.speil || []);
+  for (const f of faner) for (const t of f.tekster) {
+    const ogsaa = [...new Set(speil.filter((s) => s.kilde === t.side && s.nokkel === t.nokkel && s.side !== t.side).map((s) => s.side))];
+    if (ogsaa.length) t.ogsaa = ogsaa;
   }
   // data-panel-rekke styrer rekkefoelgen; uten den kommer fanene som de dukker opp.
   faner.sort((a, b) => a.rekke - b.rekke);

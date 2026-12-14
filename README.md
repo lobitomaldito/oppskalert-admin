@@ -135,7 +135,9 @@ som ligger på siden fra før, med eget utsnitt og egen alt-tekst per bruk.
 `/admin` viser siste endringer for hele nettstedet (ett kall, sidenavn fra `<title>`)
 og besøk der det finnes. Nytt merke
 `data-panel-innstilling="kontakt|aapningstider|tjenester|ansatte"` legger
-eksisterende felt i fanen Innstillinger. Oppgradering, endepunkter og tilbakeføring:
+eksisterende felt i fanen Innstillinger. `data-edit-lenke="tel:telefon"` gjør at
+telefon- og e-postlenker følger feltet, og `doctor` varsler om lenker som ikke gjør
+det. Vanlig tekst som bildeadresse bakes ikke lenger inn. Oppgradering, endepunkter og tilbakeføring:
 `docs/admin-2/14-pilot.md`. Veiledning til kunden: `docs/admin-2/kundeguide.md`.
 
 **v1.14.0:** feilrettingsversjon, ingen endring i prosjektet trengs. Det kunden skriver,
@@ -368,6 +370,7 @@ Attributtene i malen bestemmer hva klienten kan redigere.
 | `data-list-field="felt"` | Redigerbar tekst inne i et kort. |
 | `data-list-image-field="felt"` | Bilde inne i et kort. |
 | `data-content-src="side"` | Elementet og alt under henter innholdet sitt fra en annen sides JSON. |
+| `data-edit-lenke="tel:felt"` | På en `<a>`: `href` lages fra feltet (`tel:` eller `mailto:`), også når lenketeksten er «Ring». Uten innhold står malens `href`. Ugyldig verdi gir ingen `href`. |
 
 To detaljer verdt å kjenne:
 

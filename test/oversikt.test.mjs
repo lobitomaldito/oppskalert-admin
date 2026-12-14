@@ -34,3 +34,10 @@ test('doctor varsler om ukjent data-panel-innstilling', () => {
   assert.deepEqual(v.map((f) => `${f.fil}:${f.linje}`), ['templates/index.html:3']);
   assert.match(v[0].melding, /aapningstider/);
 });
+
+test('Vises på: speilede felt nevner sidene som speiler dem', () => {
+  const eier = lesPanel(parse('<body><a href="tel:1" data-edit-lenke="tel:telefon"><span data-edit="telefon" data-panel-innstilling="kontakt">1</span></a></body>'), 'kontakt');
+  const speil = lesPanel(parse('<body><a href="tel:1" data-content-src="kontakt" data-edit-lenke="tel:telefon">Ring</a><p data-content-src="kontakt"><span data-edit="epost">x</span></p></body>'), 'om-oss');
+  const t = lagPanel([eier, speil]).faner.find((f) => f.navn === 'Innstillinger').tekster;
+  assert.deepEqual(t.map((x) => [x.nokkel, x.side, x.ogsaa]), [['telefon', 'kontakt', ['om-oss']]]);
+});

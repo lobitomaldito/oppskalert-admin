@@ -22,19 +22,21 @@ import toneOgEdit from './regler/tone-og-edit.mjs';
 import editSkript from './regler/edit-skript.mjs';
 import loggInn from './regler/logg-inn-knapp.mjs';
 import panelInnstilling from './regler/panel-innstilling.mjs';
+import editLenke from './regler/edit-lenke.mjs';
 
 export const STANDARDREGLER = [
   margin, strongB, tokens, fonts, byggetid, strek, ikkeXmenY, sidenokkel,
   dekningTekst, dekningListe, dekningRammeTekst, dekningBilde, dekningRammeBilde, gjentattGruppe,
   samlingMal, samlingFelt, malUnderstrek, apiModultype,
-  dodeLenker, sidehode, sidestruktur, hardkodetArstall, toneOgEdit, editSkript, loggInn, panelInnstilling
+  dodeLenker, sidehode, sidestruktur, hardkodetArstall, toneOgEdit, editSkript, loggInn, panelInnstilling, editLenke
 ];
 
 export function kjor(prosjekt, regler = STANDARDREGLER) {
   const feil = [], varsler = [];
   for (const regel of regler) {
-    for (const funn of regel.sjekk(prosjekt)) {
-      (regel.alvor === 'feil' ? feil : varsler).push({ ...funn, regel: regel.navn });
+    for (const { alvor, ...funn } of regel.sjekk(prosjekt)) {
+      // Et funn kan selv vaere strengere enn regelen (edit-lenke).
+      ((alvor || regel.alvor) === 'feil' ? feil : varsler).push({ ...funn, regel: regel.navn });
     }
   }
   return { feil, varsler };

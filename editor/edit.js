@@ -313,6 +313,37 @@
   }
   refreshFields();
 
+  // data-edit-lenke="tel:telefon" (se build/bake.mjs): lenken faar href fra
+  // feltet mens hun skriver, saa forhaandsvisningen ringer det nye nummeret.
+  // Samme regler som bygget. Speilede felt redigeres ikke her, og da staar href.
+  function lenkeFra(type, html) {
+    var t = String(html).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim();
+    if (type === 'tel') {
+      var sifre = t.replace(/[^\d]/g, '');
+      return sifre.length >= 3 ? 'tel:' + (t.charAt(0) === '+' ? '+' : '') + sifre : null;
+    }
+    return /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(t) ? 'mailto:' + t : null;
+  }
+  function oppdaterLenker() {
+    [].forEach.call(document.querySelectorAll('[data-edit-lenke]'), function (a) {
+      var m = /^(tel|mailto):([\w.-]+)$/.exec(a.getAttribute('data-edit-lenke') || '');
+      if (!m) return;
+      var felt = null;
+      textFields.forEach(function (el) { if (!felt && el.getAttribute('data-edit') === m[2]) felt = el; });
+      if (!felt) return;
+      // Uendret felt (ogsaa etter Angre): malens href, som i bygget.
+      if (felt.__admLenkeStart === undefined) felt.__admLenkeStart = felt.innerHTML;
+      if (a.__admHrefStart === undefined) a.__admHrefStart = a.getAttribute('href');
+      // Bare naar den faktisk endres: samle() kalles fra en MutationObserver,
+      // og en ny href ville utloest den igjen i en evig loekke.
+      var href = felt.innerHTML === felt.__admLenkeStart ? a.__admHrefStart : lenkeFra(m[1], felt.innerHTML);
+      if (href && a.getAttribute('href') !== href) a.setAttribute('href', href);
+      else if (!href && a.hasAttribute('href')) a.removeAttribute('href');
+    });
+  }
+  oppdaterLenker(); // husker feltene slik de var ved start
+  document.addEventListener('input', oppdaterLenker);
+
   // --- Toolbar ---
   var bar = document.createElement('div');
   bar.className = 'adm';
@@ -1332,6 +1363,7 @@
   // Alt som publiseres fra siden, i samme form som content/<side>.json.
   // Brukes av Publiser og av utkastet, saa de alltid ser det samme.
   function samle() {
+    oppdaterLenker(); // ogsaa etter Angre og gjenopprettet utkast
     var edits = {};
     textFields.forEach(function (el) {
       var html = normalizeHtml(cleanFieldHtml(el).trim(), el);

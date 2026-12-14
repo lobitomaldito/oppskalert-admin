@@ -682,10 +682,14 @@
     if (!f) return boks;
     // Oppdrag 09: vis hvilke sider endringene i fanen havner paa.
     var sider = [];
-    f.lister.concat(f.tekster).forEach(function (l) { if (sider.indexOf(l.side) < 0) sider.push(l.side); });
-    if (sider.length) boks.appendChild(el('p', { class: 'vises-paa' }, [el('span', { tekst: 'Vises på: ' })].concat(sider.map(function (s, i) {
+    f.lister.concat(f.tekster).forEach(function (l) {
+      [l.side].concat(l.ogsaa || []).forEach(function (s) { if (sider.indexOf(s) < 0) sider.push(s); });
+    });
+    // Speilede felt kan staa paa mange sider: tre navn, saa antallet.
+    var vis = sider.length > 4 ? sider.slice(0, 3) : sider;
+    if (sider.length) boks.appendChild(el('p', { class: 'vises-paa' }, [el('span', { tekst: 'Vises på: ' })].concat(vis.map(function (s, i) {
       return el('span', {}, [i ? ', ' : '', el('a', { href: s === 'index' ? '/' : '/' + s, tekst: sidenavn(s) })]);
-    }))));
+    })).concat(sider.length > vis.length ? [el('span', { tekst: ' og ' + (sider.length - vis.length) + ' andre sider' })] : [])));
     f.lister.forEach(function (l) { boks.appendChild(tegnListe(l)); });
     if (f.tekster.length) boks.appendChild(tegnTekster(f));
     return boks;

@@ -28,7 +28,16 @@ Gjelder samlet versjon etter v1.14.0 (Admin 2.0 del 08 til 13). Ingen endring i 
 |---|---|
 | Fanen Innstillinger i kontrollpanelet | `data-panel-innstilling="kontakt"` (eller `aapningstider`, `tjenester`, `ansatte`) på et felt som alt har `data-edit` |
 
-Begrensning: `data-edit` endrer tekst. En `tel:`- eller `mailto:`-lenke utenfor en liste får ikke ny `href` når teksten endres. Kontaktfelt med lenke må derfor ligge i en liste med `data-list-href`, ellers blir lenken stående med det gamle nummeret.
+Kontaktfelt med lenke trenger `data-edit-lenke` på `<a>`, ellers blir `href` stående med det gamle nummeret når teksten endres:
+
+```html
+<!-- Eiersiden (kontakt.html) -->
+<a href="tel:+4711111111" data-edit-lenke="tel:telefon"><span data-edit="telefon" data-panel-innstilling="kontakt">+47 11 11 11 11</span></a>
+<!-- Andre sider speiler eiersiden, også en knapp som bare sier «Ring» -->
+<a href="tel:+4711111111" data-content-src="kontakt" data-edit-lenke="tel:telefon">Ring</a>
+```
+
+`doctor` varsler om `tel:`- og `mailto:`-lenker med redigerbar tekst uten merket, og feiler på et merke med feil form.
 
 ## Nye filer i `dist/admin/`
 

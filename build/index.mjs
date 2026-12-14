@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { lesPanel, lagPanel, lesNettsted, bakDatoer, DATOSKRIPT } from './panel.mjs';
 import { parse } from 'node-html-parser';
 import { lagOppslag } from './mirror.mjs';
-import { bakeTekst, bakeBilder, bakeLister, settStilProp, settFokuspunkt } from './bake.mjs';
+import { bakeTekst, bakeBilder, bakeLister, bakeLenker, settStilProp, settFokuspunkt } from './bake.mjs';
 import { lesSamlinger, synlige, slugErGyldig } from './samling.mjs';
 import { bakInnleggside, lagSkjema, renTekst } from './innleggside.mjs';
 import { blobSha, MANGLER } from '../api/_git.mjs';
@@ -287,6 +287,7 @@ export function build(config = {}) {
     if (side === 'index') nettsted = lesNettsted(dom);
 
     treff += bakeTekst(dom, slaOpp);
+    bakeLenker(dom, slaOpp);
     treff += bakeBilder(dom, slaOpp);
     treff += bakeLister(dom, slaOpp);
     // Lesbart sidenavn til startsidens «Siste endringer»: <title> foer « | ».
