@@ -196,7 +196,7 @@ test('bygget skriver /admin/felt.json med felt fra alle maler, også speil', () 
   build({ rot });
   const felt = JSON.parse(readFileSync(join(rot, 'dist', 'admin', 'felt.json'), 'utf8'));
   assert.deepEqual(felt, {
-    'content/index.json': ['hero', 'hero@pos', 'kontakt', 'show', 'tittel'],
+    'content/index.json': ['hero', 'hero@alt', 'hero@pos', 'kontakt', 'show', 'tittel'],
     'content/om.json': ['tekst']
   });
 });

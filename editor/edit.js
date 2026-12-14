@@ -111,6 +111,7 @@
     if (!window.oppskalertForhandsvis) filer.push('/admin/forhandsvis.js');
     if (!window.oppskalertVeiledning) filer.push('/admin/veiledning.js');
     if (!window.oppskalertHistorikk) filer.push('/admin/historikk.js');
+    if (!window.oppskalertMedia) filer.push('/admin/media.js'); // oppdrag 11
     var igjen = filer.length;
     if (!igjen) return ferdig();
     filer.forEach(function (src) {
@@ -808,7 +809,8 @@
     return '';
   }
 
-  function uploadImage(file, el, onUrl) {
+  // onFeil (oppdrag 11): mediebiblioteket viser avvisningen i dialogen.
+  function uploadImage(file, el, onUrl, onFeil) {
     status.textContent = 'Behandler bilde …';
     prepImage(file, function (data, navn) {
       var trygtNavn = navn.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -818,10 +820,11 @@
       var filnavn = Date.now() + '-' + trygtNavn.replace(/\.{2,}/g, '.');
       if (!/\.(jpe?g|png|webp|gif)$/i.test(filnavn)) {
         status.textContent = '✗ Formatet støttes ikke. Bruk jpg, png, webp eller gif.';
+        if (onFeil) onFeil(status.textContent);
         return;
       }
       var feil = koeFeil(Math.floor(String(data).length * 3 / 4), koeStorrelse());
-      if (feil) { status.textContent = feil; return; }
+      if (feil) { status.textContent = feil; if (onFeil) onFeil(feil); return; }
       var url = '/assets/uploads/' + filnavn;
 
       ventendeBilder.push({ sti: 'static/assets/uploads/' + filnavn, data: data });
@@ -1178,6 +1181,7 @@
     menuImg = img;
     imgMenu.innerHTML =
       '<button type="button" data-ia="swap">↑ Bytt bilde</button>' +
+      (window.oppskalertMedia ? '<button type="button" data-ia="bibliotek">Velg fra biblioteket</button>' : '') +
       (canReposition(img) ? '<button type="button" data-ia="pos">✥ Flytt utsnitt</button>' : '') +
       (opts && opts.del ? '<button type="button" data-ia="del">🗑 Slett</button>' : '');
     imgMenu.style.display = 'flex';
@@ -1188,6 +1192,7 @@
     var b = e.target.closest('button'); if (!b || !menuImg) return;
     var img = menuImg, act = b.getAttribute('data-ia');
     if (act === 'swap') { hideImgMenu(); pickImage(img); }
+    else if (act === 'bibliotek') { hideImgMenu(); aapneBibliotek(img); }
     else if (act === 'pos') { hideImgMenu(); startPosMode(img); }
     else { // delete
       pushUndo();
@@ -1202,6 +1207,56 @@
       hideImgMenu();
     }
   });
+  // Mediebiblioteket (oppdrag 11, editor/media.js): velg et bilde som allerede
+  // ligger paa nettsiden, med fokuspunkt og alt-tekst for akkurat denne
+  // plassen, eller last opp et nytt. Et valgt bilde er bare en sti; en
+  // beskaaret kopi gaar gjennom uploadImage som en ny fil.
+  function bruksNavn(el) {
+    var liste = el.closest('[data-editable-list]'), item = el.closest('[data-list-item]');
+    if (liste && item && el.hasAttribute('data-list-image-field')) {
+      return liste.getAttribute('data-editable-list') + ' nr. ' +
+        ([].indexOf.call(liste.querySelectorAll('[data-list-item]'), item) + 1) + ', ' + el.getAttribute('data-list-image-field');
+    }
+    var felt = el.getAttribute('data-edit-image') ? el : el.closest('[data-edit]');
+    return felt ? (felt.getAttribute('data-edit-image') || felt.getAttribute('data-edit')) : 'bilde';
+  }
+  function aapneBibliotek(el) {
+    var stier = ventendeStier(), ventende = [];
+    for (var s in stier) ventende.push({ sti: s, data: stier[s] });
+    window.oppskalertMedia.aapne({
+      felt: bruksNavn(el), side: pageKey,
+      sti: currentImageUrl(el), visSrc: el.tagName === 'IMG' ? el.getAttribute('src') : null,
+      alt: el.tagName === 'IMG' ? (el.getAttribute('alt') || '') : null,
+      beskjaerer: !!cropOverflow(el),
+      forhold: el.clientWidth && el.clientHeight ? el.clientWidth / el.clientHeight : null,
+      pos: readPos(el), ventende: ventende, accept: fileInput.accept,
+      lastOpp: function (fil, ok, feil) { uploadImage(fil, null, ok, feil); },
+      ferdig: function (v) { brukValg(el, v); }
+    });
+  }
+  function brukValg(el, v) {
+    function resten() {
+      if (v.pos) writePos(el, v.pos.x, v.pos.y);
+      if (v.alt !== null && el.tagName === 'IMG') {
+        el.setAttribute('alt', v.alt);
+        // Bare data-edit-image lagrer alt som "<felt>@alt". I en liste er alt
+        // postens «tittel», og i rikt innhold foelger den HTML-en.
+        if (el.hasAttribute('data-edit-image')) el.setAttribute('data-alt-egen', '');
+      }
+      status.textContent = '✓ Bildet er valgt – husk å Publisere';
+    }
+    if (v.kopi) {
+      uploadImage(v.kopi, null, function (url, data) { applyImage(el, data); el.setAttribute('data-img-url', url); resten(); });
+      return;
+    }
+    pushUndo();
+    if (v.sti !== currentImageUrl(el)) {
+      applyImage(el, v.data || v.sti);
+      if (v.data) el.setAttribute('data-img-url', v.sti); else el.removeAttribute('data-img-url');
+    }
+    resten();
+  }
+
   // The positioning bar is absolutely positioned in DOCUMENT coordinates, so it
   // rides along with its image while scrolling, so only the img menu needs hiding.
   window.addEventListener('scroll', hideImgMenu, true);
@@ -1288,6 +1343,7 @@
       var url = currentImageUrl(el), key = el.getAttribute('data-edit-image'), pos = savedPos(el);
       if (url) edits[key] = url;
       if (pos) edits[key + '@pos'] = pos;
+      if (el.hasAttribute('data-alt-egen')) edits[key + '@alt'] = el.getAttribute('alt') || '';
     });
     listContainers.forEach(function (c) {
       edits[c.getAttribute('data-editable-list')] = collectList(c);
@@ -1555,7 +1611,7 @@
   var original = samle(), origSnap = captureState(), antallEndret = 0, listMaler = {};
   var tillatte = {};
   Object.keys(original).forEach(function (k) { tillatte[k] = 1; });
-  imageFields.forEach(function (el) { tillatte[el.getAttribute('data-edit-image') + '@pos'] = 1; });
+  imageFields.forEach(function (el) { tillatte[el.getAttribute('data-edit-image') + '@pos'] = 1; tillatte[el.getAttribute('data-edit-image') + '@alt'] = 1; });
   // Historikk (oppdrag 10): felt en innhentet versjon skal fjerne ved publisering.
   var FJERN = '@fjern', fjernVed = 0;
   tillatte[FJERN] = 1;
@@ -1687,6 +1743,7 @@
         var key = el.getAttribute('data-edit-image');
         if (key === k && trygUrl(v)) { applyImage(el, v); el.removeAttribute('data-img-url'); }
         if (key + '@pos' === k) settPos(el, v);
+        if (key + '@alt' === k && typeof v === 'string' && el.tagName === 'IMG') { el.setAttribute('alt', v); el.setAttribute('data-alt-egen', ''); }
       });
       listContainers.forEach(function (c) {
         if (c.getAttribute('data-editable-list') === k && Object.prototype.toString.call(v) === '[object Array]') settListe(c, v);

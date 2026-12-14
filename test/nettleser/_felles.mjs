@@ -23,8 +23,10 @@ function ledigPort() {
 }
 
 // Starter dev-serveren paa en fersk kopi. Returnerer url og stopp().
-export async function startProsjekt(navn) {
+// foer(kopi) kan endre kopien (maler, bilder) foer dev-serveren bygger den.
+export async function startProsjekt(navn, { foer } = {}) {
   const kopi = klargjor(navn, mkdtempSync(join(tmpdir(), 'adm2-')));
+  if (foer) foer(kopi);
   const port = await ledigPort();
   const srv = spawn(process.execPath, [join(PAKKE, 'bin/oppskalert-admin.mjs'), 'dev', kopi],
     { env: { ...process.env, PORT: String(port), ADMIN_PIN: PIN }, stdio: 'pipe' });

@@ -32,13 +32,25 @@ export function bakeTekst(dom, slaOpp) {
   return treff;
 }
 
+// Alternativ tekst per bruk (oppdrag 11): "<felt>@alt" for et data-edit-image.
+// Samme bildefil kan ha ulik tekst paa ulike plasser. data-alt-egen forteller
+// editoren at teksten er valgt for denne plassen, saa den sendes med igjen.
+// Bilder i lister bruker ikke dette: der er alt postens «tittel» (bakeLister).
+export function settAlt(el, alt) {
+  if (typeof alt !== 'string' || el.tagName !== 'IMG') return false;
+  el.setAttribute('alt', alt);
+  el.setAttribute('data-alt-egen', '');
+  return true;
+}
+
 export function bakeBilder(dom, slaOpp) {
   let treff = 0;
   for (const el of dom.querySelectorAll('[data-edit-image]')) {
     const nokkel = el.getAttribute('data-edit-image');
     const url = slaOpp(el, nokkel);
     const pos = slaOpp(el, `${nokkel}@pos`);
-    if (url == null && !pos) continue;
+    const alt = settAlt(el, slaOpp(el, `${nokkel}@alt`));
+    if (url == null && !pos) { if (alt) treff++; continue; }
     treff++;
     if (url != null) {
       if (el.tagName === 'IMG') el.setAttribute('src', url);

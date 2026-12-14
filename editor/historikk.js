@@ -90,7 +90,7 @@
       var iGammel = har(gammel, k), iNaa = har(naa, k), da = gammel[k];
       if (iGammel && iNaa && lik(da, naa[k])) { like++; continue; }
       var rad = { nokkel: k, da: da, naa: naa[k], iGammel: iGammel, iNaa: iNaa };
-      var base = k.slice(-4) === '@pos' ? k.slice(0, -4) : k;
+      var base = /@(pos|alt)$/.test(k) ? k.slice(0, -4) : k;
       if (o.redigerbar(k)) {
         if (!iGammel) rad.type = 'nytt';
         else if (o.bildefelt(base) && egenSti(gammel[base]) && mangler[gammel[base]]) rad.type = 'bilde-mangler';
@@ -149,10 +149,10 @@
     return d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear() + ' kl. ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
   }
   function feltNavn(k) {
-    var base = k.slice(-4) === '@pos' ? k.slice(0, -4) : k;
+    var base = /@(pos|alt)$/.test(k) ? k.slice(0, -4) : k;
     var sok = function (s) { try { return doc.querySelector(s); } catch (e) { return null; } };
     if (sok('[data-editable-list="' + k + '"]')) return 'Liste: ' + k;
-    if (sok('[data-edit-image="' + base + '"]')) return (base === k ? 'Bilde: ' : 'Utsnitt: ') + base;
+    if (sok('[data-edit-image="' + base + '"]')) return (base === k ? 'Bilde: ' : k.slice(-4) === '@alt' ? 'Alt-tekst: ' : 'Utsnitt: ') + base;
     return 'Felt: ' + k;
   }
 

@@ -10,6 +10,7 @@ import { bakeTekst, bakeBilder, bakeLister, settStilProp, settFokuspunkt } from 
 import { lesSamlinger, synlige, slugErGyldig } from './samling.mjs';
 import { bakInnleggside, lagSkjema, renTekst } from './innleggside.mjs';
 import { blobSha, MANGLER } from '../api/_git.mjs';
+import { skrivMedieindeks } from './media.mjs';
 
 const EDITOR = fileURLToPath(new URL('../editor/', import.meta.url));
 
@@ -191,7 +192,7 @@ function noterFelt(dom, side, ut) {
       for (let n = el; n; n = n.parentNode) { const k = n.getAttribute && n.getAttribute('data-content-src'); if (k) { kilde = k; break; } }
       const fil = `content/${kilde}.json`, navn = el.getAttribute(attr);
       (ut[fil] ||= new Set()).add(navn);
-      if (medPos) ut[fil].add(`${navn}@pos`);
+      if (medPos) { ut[fil].add(`${navn}@pos`); ut[fil].add(`${navn}@alt`); } // @alt: mediebiblioteket (11)
     }
   }
 }
@@ -374,6 +375,8 @@ export function build(config = {}) {
   writeFileSync(join(DIST, 'admin', 'revisjoner.json'), JSON.stringify(revisjoner, null, 2));
   writeFileSync(join(DIST, 'admin', 'felt.json'), JSON.stringify(
     Object.fromEntries(Object.entries(brukteFelt).map(([f, s]) => [f, [...s].sort()])), null, 2));
+  // Mediebiblioteket (oppdrag 11): bare offentlige bildestier, maal og bruk.
+  skrivMedieindeks({ statisk: STATISK, innhold: INNHOLD, dist: DIST });
 
   // Etter alle innleggssidene er skrevet, saa sitemap-en teller faktisk
   // bygde stier og ikke bare content/samlinger/-JSON-en (et innlegg med
