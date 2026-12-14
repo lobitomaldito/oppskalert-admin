@@ -15,6 +15,12 @@
 
    Innholdet leses fra GitHub (/api/save med les), aldri fra dist/, saa panelet
    ser det kunden lagret sist, ogsaa foer Vercel har bygget.
+
+   Utkast (editor/utkast.js): lister og tekstfelt lever i `lister` og
+   `tekstTilstand`, ikke i tegningen, saa fanebytte ikke mister noe. Hver
+   liste har sitt eget utkast i fanen (side + liste), med listen etter Ferdig
+   og et aapent skjema foer Ferdig. Omtaler, paameldte og bestillinger lagres
+   aldri som utkast.
    ES5 med vilje, samme som edit.js.
    ============================================================ */
 (function () {
@@ -85,12 +91,35 @@
   function lesPin() { try { return sessionStorage.getItem('admin_pin') || ''; } catch (e) { return ''; } }
   function settPin(p) { try { if (p) sessionStorage.setItem('admin_pin', p); else sessionStorage.removeItem('admin_pin'); } catch (e) {} }
 
+  // Svar uten JSON (fra Vercel foran funksjonen, f.eks. 413 og 504).
+  var STATUSFEIL = {
+    401: 'Innloggingen gjelder ikke lenger.',
+    413: 'Endringen er for stor til å sendes. Velg mindre bilder, eller publiser litt om gangen.',
+    429: 'For mange forsøk på kort tid. Vent litt og prøv igjen.',
+    500: 'Serveren fikk det ikke til. Prøv igjen om litt.', 502: 'Serveren fikk det ikke til. Prøv igjen om litt.',
+    503: 'Serveren svarer ikke nå. Prøv igjen om litt.', 504: 'Serveren brukte for lang tid. Endringen kan være lagret likevel: se på siden om litt, eller prøv igjen.'
+  };
+  var TIDSAVBRUDD = window.oaPanelTidsavbrudd || 45000; // testene setter den kortere
+
   function send(url, body) {
-    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    var styr = window.AbortController ? new AbortController() : null;
+    var tid = styr ? setTimeout(function () { styr.abort(); }, TIDSAVBRUDD) : null;
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: styr ? styr.signal : undefined })
       .then(function (r) {
-        return r.json().catch(function () { return { ok: false, error: 'Uventet svar fra serveren (' + r.status + ').' }; })
-          .then(function (j) { j.status = r.status; return j; });
-      }, function () { return { ok: false, error: 'Fikk ikke kontakt. Sjekk nettet og prøv igjen.' }; });
+        return r.json().catch(function () { return { ok: false, error: STATUSFEIL[r.status] || 'Uventet svar fra serveren (' + r.status + ').' }; })
+          .then(function (j) { clearTimeout(tid); j.status = r.status; return j; });
+      }, function (e) {
+        clearTimeout(tid);
+        // Tidsavbrudd er ingen bekreftelse, verken paa at det gikk eller ikke.
+        if (e && e.name === 'AbortError') return { ok: false, error: 'Fikk ikke svar fra serveren i tide. Endringen kan være lagret likevel: se på siden om litt, eller prøv igjen.' };
+        return { ok: false, error: 'Fikk ikke kontakt med serveren. Sjekk nettet og prøv igjen.' };
+      });
+  }
+
+  // Beskjed naar publisering av en liste eller tekst feiler. Utkastet roeres ikke.
+  function lagrefeil(res) {
+    var t = res.status === 401 ? 'Innloggingen gjelder ikke lenger. Last siden på nytt og logg inn.' : res.error || res.feil || 'Publiseringen feilet.';
+    return t + ' Endringene ligger fortsatt som utkast i denne fanen.';
   }
 
   function el(tag, attr, barn) {
@@ -174,7 +203,15 @@
     inn.focus();
   }
 
-  loggut.addEventListener('click', function () { settPin(''); pin = ''; visLogin(); });
+  // Spoer hvis noe er ulagret. Ja rydder alle utkast i fanen (utkast.js).
+  loggut.addEventListener('click', function () {
+    if (!window.oppskalertUtkast.loggUt()) return;
+    var k;
+    for (k in lister) lister[k].u.avslutt();
+    for (k in tekstTilstand) tekstTilstand[k].u.avslutt();
+    lister = {}; tekstTilstand = {}; venter = null;
+    settPin(''); pin = ''; visLogin();
+  });
 
   // ---------- Oppstart
 
@@ -198,6 +235,7 @@
         document.body.classList.remove('ute');
         if (panel.nettsted) { nettstedEl.textContent = panel.nettsted; document.title = 'Kontrollpanel | ' + panel.nettsted; }
         hentStatistikk();
+        finnUtkast();
         aktiv = decodeURIComponent(location.hash.slice(1)) || (panel.bestillinger ? 'Bestillinger' : panel.omtaler.length ? 'Omtaler' : panel.faner.length ? panel.faner[0].navn : 'Nyhetsbrev');
         tegn();
         if (panel.omtaler.length) hentOmtaler();
@@ -256,13 +294,15 @@
     fanerEl.replaceChildren.apply(fanerEl, navn.map(function (n) {
       var tall = n === 'Omtaler' && omtaler ? omtaler.length : n === 'Bestillinger' && ordrer ? ordrer.filter(function (o) { return o.status === 'betalt'; }).length : 0;
       var antall = tall ? el('span', { class: 'teller', tekst: String(tall) }) : null;
+      var prikk = !tall && faneHarUtkast(n) ? el('span', { class: 'fane-utkast', title: 'Ulagrede endringer' }, [el('span', { class: 'sr-only', tekst: 'Ulagrede endringer' })]) : null;
       return el('button', { type: 'button', 'aria-current': n === aktiv ? 'page' : false, onclick: function () {
         aktiv = n; history.replaceState(null, '', '#' + encodeURIComponent(n)); tegn(); window.scrollTo(0, 0);
-      } }, [ikon(fanIkon(n)), el('span', { tekst: n }), antall].filter(Boolean));
+      } }, [ikon(fanIkon(n)), el('span', { tekst: n }), antall, prikk].filter(Boolean));
     }));
 
     var innholdEl;
-    if (aktiv === 'Omtaler') innholdEl = tegnOmtaler();
+    if (venter) innholdEl = tegnUtkastValg();
+    else if (aktiv === 'Omtaler') innholdEl = tegnOmtaler();
     else if (aktiv === 'Nyhetsbrev') innholdEl = tegnNyhetsbrev();
     else if (aktiv === 'Bestillinger') innholdEl = tegnBestillinger();
     else if (aktiv === 'Besøk') innholdEl = tegnStatistikk();
@@ -355,7 +395,7 @@
       send('/api/save', { pin: pin, sider: sider, bilder: logo ? [logo.bilde] : [] }).then(function (res) {
         knapp.disabled = false;
         if (!res.ok) { m.className = 'melding melding--feil'; m.textContent = res.error || 'Publiseringen feilet.'; return; }
-        Object.keys(sider).forEach(function (s) { innhold[s] = innhold[s] || {}; for (var k in sider[s]) innhold[s][k] = sider[s][k]; });
+        Object.keys(sider).forEach(function (s) { innhold[s] = innhold[s] || {}; for (var k in sider[s]) { innhold[s][k] = sider[s][k]; frisk(s, k); } });
         merk(o, 'publisert', m.parentNode, ferdigTekst(res));
       });
     } });
@@ -449,13 +489,93 @@
     return boks;
   }
 
+  // ---------- Utkast: lister og tekstfelt overlever fanebytte og omlasting
+
+  var lister = {};        // 'side|liste' -> { poster, endret, bilder, aapent, status, statusEl, u }
+  var tekstTilstand = {}; // fanenavn -> { verdier, u }
+  var venter = null;      // utkast fra foer som venter paa Fortsett eller Forkast
+  var STATUS = { ulagret: 'Ulagrede endringer', lokal: 'Utkast lagret i denne fanen', feil: 'Fikk ikke lagret utkastet i fanen. Publiser før du lukker eller laster siden på nytt.' };
+  var BILDE_MINNE = 'Bildet må velges på nytt hvis du laster siden på nytt.';
+
+  function statusTekst(t) { var s = STATUS[t.status] || ''; return t.bilder.length ? (s ? s + '. ' : '') + BILDE_MINNE : s; }
+
+  function listeTilstand(l) {
+    var k = l.side + '|' + l.liste;
+    if (lister[k]) return lister[k];
+    var t = lister[k] = { poster: null, endret: false, bilder: [], aapent: null, status: 'tom', statusEl: null };
+    // bilder har data:-adresser og blir derfor bare i minnet (utkast.js), saa
+    // nettleseren spoer foer omlasting mens et nytt bilde ikke er publisert.
+    t.u = window.oppskalertUtkast.lag({ side: l.side, modul: 'panel', liste: l.liste, skjema: 1, felt: ['poster', 'skjema', 'bilder'],
+      onStatus: function (s) { t.status = s; if (t.statusEl) t.statusEl.textContent = statusTekst(t); } });
+    return t;
+  }
+
+  function tekstFor(f) {
+    return tekstTilstand[f.navn] || (tekstTilstand[f.navn] = { verdier: {}, u: window.oppskalertUtkast.lag({
+      side: '', modul: 'panel-tekst', liste: f.navn, skjema: 1, felt: f.tekster.map(function (x) { return x.side + ':' + x.nokkel; })
+    }) });
+  }
+
+  // En liste uten egne endringer leser innholdet paa nytt neste gang den tegnes.
+  function frisk(side, navn) { var t = lister[side + '|' + navn]; if (t && !t.endret && !t.aapent) t.poster = null; }
+
+  function faneHarUtkast(n) {
+    var f = panel.faner.filter(function (x) { return x.navn === n; })[0];
+    if (!f) return false;
+    var t = tekstTilstand[n];
+    if (t && Object.keys(t.verdier).length) return true;
+    return f.lister.some(function (l) { var x = lister[l.side + '|' + l.liste]; return x && (x.endret || x.aapent); });
+  }
+
+  // Utkast fra tidligere i fanen. Tilbys med Fortsett og Forkast foer noe annet.
+  function finnUtkast() {
+    venter = [];
+    panel.faner.forEach(function (f) {
+      f.lister.forEach(function (l) {
+        if (lister[l.side + '|' + l.liste]) return;
+        var t = listeTilstand(l), lest = t.u.les();
+        if (!lest || !lest.felt) return;
+        var poster = Array.isArray(lest.felt.poster) ? lest.felt.poster : null;
+        var s = lest.felt.skjema;
+        var skjema = s && typeof s.indeks === 'number' && s.verdier && typeof s.verdier === 'object' ? s : null;
+        if (!poster && !skjema) { t.u.forkast(); return; }
+        venter.push({ navn: (l.etikett || f.navn) + ' (' + sidenavn(l.side) + ')', lest: lest, skjema: !!skjema, u: t.u, ta: function () {
+          t.u.gjenoppta(lest);
+          if (poster) { t.poster = poster; t.endret = true; }
+          if (skjema) t.aapent = { indeks: skjema.indeks, verdier: skjema.verdier, bilder: {} };
+        } });
+      });
+      if (!f.tekster.length || tekstTilstand[f.navn]) return;
+      var tt = tekstFor(f), lest = tt.u.les();
+      if (!lest || !lest.felt || !Object.keys(lest.felt).length) return;
+      venter.push({ navn: 'Tekst på siden i ' + f.navn, lest: lest, u: tt.u, ta: function () { tt.u.gjenoppta(lest); tt.verdier = kopi(lest.felt); } });
+    });
+    if (!venter.length) venter = null;
+  }
+
+  function tegnUtkastValg() {
+    var tid = function (ms) { return new Date(ms).toLocaleString('nb-NO', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); };
+    return el('section', { class: 'kort utkastvalg' }, [
+      el('h2', { tekst: 'Endringer som ikke er publisert' }),
+      el('p', { class: 'ingress', tekst: 'Du har utkast fra tidligere i denne fanen. Vil du fortsette der du slapp?' }),
+      el('ul', {}, venter.map(function (v) { return el('li', { tekst: v.navn + ': sist endret ' + tid(v.lest.tid) + (v.skjema ? ', med et skjema som ikke er ferdig' : '') }); })),
+      el('div', { class: 'knapper' }, [
+        el('button', { type: 'button', class: 'stor stor--liten', tekst: 'Fortsett', onclick: function () { venter.forEach(function (v) { v.ta(); }); venter = null; tegn(); } }),
+        el('button', { type: 'button', class: 'knapp', tekst: 'Forkast', onclick: function () {
+          if (!confirm('Slette utkastene? Endringene kan ikke hentes tilbake.')) return;
+          venter.forEach(function (v) { v.u.forkast(); }); venter = null; tegn();
+        } })
+      ])
+    ]);
+  }
+
   // ---------- Faner med lister og tekstfelt
 
   function tegnFane(f) {
     var boks = el('div');
     if (!f) return boks;
     f.lister.forEach(function (l) { boks.appendChild(tegnListe(l)); });
-    if (f.tekster.length) boks.appendChild(tegnTekster(f.tekster));
+    if (f.tekster.length) boks.appendChild(tegnTekster(f));
     return boks;
   }
 
@@ -472,21 +592,33 @@
   }
 
   function tegnListe(l) {
-    var poster = liste(l.side, l.liste, l.standard);
-    var bilder = [];
-    var endret = false;
+    var t = listeTilstand(l);
     var bildefelt = l.felt.filter(function (f) { return f.type === 'bilde' || f.type === 'logo'; })[0];
     var datofelt = l.felt.filter(function (f) { return f.type === 'dato'; })[0];
-    // Show som har vaert, vises ikke paa siden, og skal ikke forvirre her heller.
-    // De forsvinner fra innholdet neste gang lista lagres.
-    if (datofelt) {
-      var d = new Date(), idag = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
-      poster = poster.filter(function (p) { return !ISO.test(p[datofelt.navn]) || p[datofelt.navn] >= idag; });
+    if (!t.poster) {
+      t.poster = liste(l.side, l.liste, l.standard);
+      // Show som har vaert, vises ikke paa siden, og skal ikke forvirre her heller.
+      // De forsvinner fra innholdet neste gang lista lagres.
+      if (datofelt) {
+        var d = new Date(), idag = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+        t.poster = t.poster.filter(function (p) { return !ISO.test(p[datofelt.navn]) || p[datofelt.navn] >= idag; });
+      }
     }
     var boks = el('section', { class: 'del' });
     var m = melding('');
+    var tittel = l.etikett || (aktiv + (l.side !== 'index' ? ' på ' + sidenavn(l.side) : ''));
     // Logoer vises i rutenett, alt annet som rader.
     var rutenett = bildefelt && bildefelt.type === 'logo';
+
+    // Et nytt bilde fra foer en omlasting finnes ikke lenger: stien peker paa
+    // en fil som aldri ble sendt. Slike poster kan ikke publiseres.
+    function manglerBilde(post) {
+      return l.felt.some(function (f) {
+        var v = post[f.navn];
+        if ((f.type !== 'bilde' && f.type !== 'logo') || !v || forhand[v]) return false;
+        return !liste(l.side, l.liste, l.standard).some(function (p) { return p[f.navn] === v; });
+      });
+    }
 
     function datoblokk(v) {
       if (!ISO.test(v)) return el('div', { class: 'dato' }, [el('b', { tekst: '?' }), el('span', { tekst: 'uten dato' })]);
@@ -494,142 +626,197 @@
       return el('div', { class: 'dato' }, [el('b', { tekst: String(d.getDate()) }), el('span', { tekst: d.toLocaleDateString('nb-NO', { month: 'short', year: 'numeric' }) })]);
     }
 
+    function startVerdier(post) {
+      var v = {};
+      l.felt.forEach(function (f) {
+        var x = post[f.navn] || '';
+        if (f.type === 'bilde' || f.type === 'logo') return;
+        v[f.navn] = f.type === 'stjerner' ? String(stjerneTall(x) || '') : f.type === 'dato' ? (ISO.test(x) ? x : '') : f.type === 'lenke' ? x : tilTekst(x);
+      });
+      return v;
+    }
+
+    // Ett skjema om gangen per liste. Mens det er aapent, staar resten stille,
+    // saa posisjonen det gjelder ikke flytter seg.
+    function apne(i) {
+      t.aapent = { indeks: i, verdier: startVerdier(i < 0 ? {} : t.poster[i]), bilder: {} };
+      tegnPaa();
+      var forste = boks.querySelector('li.skjema input,li.skjema textarea,li.skjema select'); if (forste) forste.focus();
+    }
+    function lagreUtkast() {
+      t.endret = true;
+      t.u.endre('poster', t.poster);
+      if (t.bilder.length) t.u.endre('bilder', t.bilder);
+    }
+    function bytt() { lagreUtkast(); m.textContent = ''; tegnPaa(); }
+
     function tegnPaa() {
+      if (t.aapent && t.aapent.indeks >= t.poster.length) { t.aapent = null; t.u.fjernFelt('skjema'); }
+      var laast = !!t.aapent;
       var ul = el('ul', { class: 'liste' + (rutenett ? ' liste--rutenett' : '') });
-      poster.forEach(function (post, i) {
+      if (laast && t.aapent.indeks < 0) ul.appendChild(skjema());
+      t.poster.forEach(function (post, i) {
+        if (laast && t.aapent.indeks === i) { ul.appendChild(skjema()); return; }
         var navn = sammendrag(l, post, !!datofelt);
         var knapper = el('div', { class: 'knapper' }, [
           rutenett
-            ? el('button', { type: 'button', class: 'ikonknapp', 'aria-label': 'Endre ' + navn, onclick: function () { rad.replaceWith(skjema(post, function (ny) { poster[i] = ny; bytt(); })); } }, [ikon('endre', 18)])
-            : el('button', { type: 'button', class: 'knapp knapp--stille', onclick: function () { rad.replaceWith(skjema(post, function (ny) { poster[i] = ny; bytt(); })); } }, [ikon('endre', 18), 'Endre']),
-          datofelt ? null : el('button', { type: 'button', class: 'ikonknapp', 'aria-label': 'Flytt opp', disabled: i === 0, onclick: function () { poster.splice(i - 1, 0, poster.splice(i, 1)[0]); bytt(); } }, [ikon('opp', 18)]),
-          datofelt ? null : el('button', { type: 'button', class: 'ikonknapp', 'aria-label': 'Flytt ned', disabled: i === poster.length - 1, onclick: function () { poster.splice(i + 1, 0, poster.splice(i, 1)[0]); bytt(); } }, [ikon('ned', 18)]),
-          el('button', { type: 'button', class: 'ikonknapp ikonknapp--fare', 'aria-label': 'Fjern ' + navn, onclick: function () { if (confirm('Fjerne «' + navn + '»?')) { poster.splice(i, 1); bytt(); } } }, [ikon('fjern', 18)])
+            ? el('button', { type: 'button', class: 'ikonknapp', 'aria-label': 'Endre ' + navn, disabled: laast, onclick: function () { apne(i); } }, [ikon('endre', 18)])
+            : el('button', { type: 'button', class: 'knapp knapp--stille', disabled: laast, onclick: function () { apne(i); } }, [ikon('endre', 18), 'Endre']),
+          datofelt ? null : el('button', { type: 'button', class: 'ikonknapp', 'aria-label': 'Flytt opp', disabled: laast || i === 0, onclick: function () { t.poster.splice(i - 1, 0, t.poster.splice(i, 1)[0]); bytt(); } }, [ikon('opp', 18)]),
+          datofelt ? null : el('button', { type: 'button', class: 'ikonknapp', 'aria-label': 'Flytt ned', disabled: laast || i === t.poster.length - 1, onclick: function () { t.poster.splice(i + 1, 0, t.poster.splice(i, 1)[0]); bytt(); } }, [ikon('ned', 18)]),
+          el('button', { type: 'button', class: 'ikonknapp ikonknapp--fare', 'aria-label': 'Fjern ' + navn, disabled: laast, onclick: function () { if (confirm('Fjerne «' + navn + '»?')) { t.poster.splice(i, 1); bytt(); } } }, [ikon('fjern', 18)])
         ].filter(Boolean));
+        var bildeVerdi = bildefelt && post[bildefelt.navn] && !manglerBilde(post) ? post[bildefelt.navn] : '';
         var rad;
         if (datofelt) rad = el('li', { class: 'rad rad--dato' }, [datoblokk(post[datofelt.navn]), el('div', { class: 'rad__tekst' }, [el('p', { tekst: navn })]), knapper]);
         else rad = el('li', { class: 'rad' + (bildefelt ? '' : ' rad--uten-bilde') }, [
-          bildefelt ? (post[bildefelt.navn] ? el('img', { src: bildeSrc(post[bildefelt.navn]), alt: '' }) : el('span', { class: 'tom' })) : null,
+          bildefelt ? (bildeVerdi ? el('img', { src: bildeSrc(bildeVerdi), alt: '' }) : el('span', { class: 'tom' })) : null,
           el('div', { class: 'rad__tekst' }, [el('p', { tekst: navn }), knapper])
         ].filter(Boolean));
         ul.appendChild(rad);
       });
-      var leggTil = el('button', { type: 'button', class: 'stor stor--liten', onclick: function () {
-        var ny = skjema({}, function (p) { poster.unshift(p); bytt(); });
-        ul.insertBefore(ny, ul.firstChild);
-        leggTil.disabled = true;
-        var forste = ny.querySelector('input,textarea,select'); if (forste) forste.focus();
-      } }, [ikon('pluss', 18), 'Legg til']);
+      var leggTil = el('button', { type: 'button', class: 'stor stor--liten', disabled: laast, onclick: function () { apne(-1); } }, [ikon('pluss', 18), 'Legg til']);
       // data-panel-synk: henter lista fra en annen kilde (f.eks. Linktree) og lagrer den.
       var synk = l.synk ? el('button', { type: 'button', class: 'knapp', tekst: l.synkTekst, onclick: function () {
-        if (endret && !confirm('Endringer du ikke har lagret, blir erstattet. Hente likevel?')) return;
+        if ((t.endret || t.aapent) && !confirm('Du har endringer i «' + tittel + '» som ikke er publisert. Henter du, blir de erstattet. Hente likevel?')) return;
         synk.disabled = true; synk.textContent = 'Henter …'; m.className = 'melding'; m.textContent = '';
         send(l.synk, { pin: pin }).then(function (res) {
           synk.disabled = false; synk.textContent = l.synkTekst;
           if (!res.ok) { m.className = 'melding melding--feil'; m.textContent = res.error || res.feil || 'Hentingen feilet.'; return; }
-          if (res.poster) { poster = res.poster; innhold[l.side] = innhold[l.side] || {}; innhold[l.side][l.liste] = kopi(poster); endret = false; tegnPaa(); }
+          if (res.poster) {
+            t.poster = res.poster; innhold[l.side] = innhold[l.side] || {}; innhold[l.side][l.liste] = kopi(res.poster);
+            t.endret = false; t.aapent = null; t.bilder = []; t.u.forkast(); tegnPaa();
+          }
           m.className = 'melding melding--ok'; m.textContent = res.melding || 'Hentet.';
         });
       } }) : null;
-      var lagre = el('div', { class: 'lagre' }, [el('button', { type: 'button', class: 'stor', tekst: 'Lagre endringene', disabled: !endret, onclick: lagreListe })]);
+      t.statusEl = el('p', { class: 'utkaststatus', role: 'status', tekst: statusTekst(t) });
+      var lagre = el('div', { class: 'lagre' }, [t.statusEl, el('button', { type: 'button', class: 'stor', tekst: 'Publiser endringer', onclick: lagreListe })]);
       // replaceChildren skriver null som teksten «null», saa tomme deler filtreres bort.
       boks.replaceChildren.apply(boks, [
-        el('div', { class: 'del__hode' }, [el('h2', { tekst: l.etikett || (aktiv + (l.side !== 'index' ? ' på ' + sidenavn(l.side) : '')) }), el('div', { class: 'knapper' }, [synk, leggTil].filter(Boolean))]),
+        el('div', { class: 'del__hode' }, [el('h2', { tekst: tittel }), el('div', { class: 'knapper' }, [synk, leggTil].filter(Boolean))]),
         datofelt ? el('p', { class: 'ingress', tekst: 'Det som har vært, forsvinner fra siden av seg selv.' }) : null,
-        ul, endret ? lagre : null, m
+        ul, t.endret ? lagre : null, m
       ].filter(Boolean));
     }
-    function bytt() { endret = true; m.textContent = ''; tegnPaa(); }
 
     function lagreListe(e) {
-      var knapp = e.target;
+      var knapp = e.currentTarget;
+      var brutt = t.poster.filter(manglerBilde)[0];
+      if (brutt) {
+        m.className = 'melding melding--feil';
+        m.textContent = 'Bildet til «' + sammendrag(l, brutt, false) + '» må velges på nytt før du publiserer. Det ble ikke tatt vare på da siden ble lastet på nytt.';
+        return;
+      }
       if (datofelt) {
-        poster.sort(function (a, b) {
+        t.poster.sort(function (a, b) {
           var x = ISO.test(a[datofelt.navn]) ? a[datofelt.navn] : '9999', y = ISO.test(b[datofelt.navn]) ? b[datofelt.navn] : '9999';
           return x < y ? -1 : x > y ? 1 : 0;
         });
+        t.u.endre('poster', t.poster);
       }
-      var edits = {}; edits[l.liste] = poster;
-      knapp.disabled = true; knapp.textContent = 'Lagrer …';
+      // Det som sendes. Et aapent skjema i samme liste er ikke med, og ryddes ikke.
+      var sendt = t.u.innsendt(); delete sendt.felt.skjema;
+      var json = JSON.stringify(t.poster), bilder = t.bilder.slice();
+      var edits = {}; edits[l.liste] = t.poster;
+      knapp.disabled = true; knapp.textContent = 'Publiserer …';
       send('/api/save', { pin: pin, page: l.side, edits: edits, bilder: bilder }).then(function (res) {
-        if (!res.ok) { knapp.disabled = false; knapp.textContent = 'Lagre endringene'; m.className = 'melding melding--feil'; m.textContent = res.error || 'Lagringen feilet.'; return; }
-        innhold[l.side] = innhold[l.side] || {}; innhold[l.side][l.liste] = kopi(poster);
-        bilder = []; endret = false; tegnPaa();
+        if (!res.ok) { knapp.disabled = false; knapp.textContent = 'Publiser endringer'; m.className = 'melding melding--feil'; m.textContent = lagrefeil(res); return; }
+        innhold[l.side] = innhold[l.side] || {}; innhold[l.side][l.liste] = JSON.parse(json);
+        // Bare det som ble sendt, ryddes. Endret kunden lista mens den ble sendt, blir utkastet staaende.
+        t.u.bekreft(sendt);
+        t.bilder = t.bilder.slice(bilder.length);
+        if (JSON.stringify(t.poster) === json) t.endret = false;
+        if (!boks.isConnected) return tegn();
+        tegnPaa();
         m.className = 'melding melding--ok'; m.textContent = ferdigTekst(res);
       });
     }
 
-    function skjema(post, ferdig) {
-      var inn = {};
+    function skjema() {
+      var a = t.aapent;
+      var post = a.indeks < 0 ? {} : t.poster[a.indeks];
+      function husk() { t.u.endre('skjema', { indeks: a.indeks, verdier: a.verdier }); }
       var feltEl = l.felt.map(function (f) {
         var v = post[f.navn] || '';
         if (f.type === 'bilde' || f.type === 'logo') {
-          var prove = el('div', { class: 'logoprove' }, [v ? el('img', { src: bildeSrc(v), alt: '' }) : el('span', { class: 'meta', tekst: 'Ingen bilde' })]);
-          var fm = melding('');
+          var valgt = a.bilder[f.navn];
+          var vis = valgt ? valgt.bilde.data : v && !manglerBilde(post) ? bildeSrc(v) : '';
+          var prove = el('div', { class: 'logoprove' }, [vis ? el('img', { src: vis, alt: '' }) : el('span', { class: 'meta', tekst: 'Ingen bilde' })]);
+          var fm = melding(valgt ? BILDE_MINNE : '');
           var fil = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp' + (f.type === 'logo' ? ',image/svg+xml' : ''), onchange: function () {
             if (!fil.files[0]) return;
             fm.textContent = f.type === 'logo' ? 'Gjør logoen klar …' : 'Gjør bildet klart …';
-            lastOpp(fil.files[0], f.type, (inn.tittel && inn.tittel.value) || f.navn, function (r, feil) {
+            lastOpp(fil.files[0], f.type, a.verdier.tittel || f.navn, function (r, feil) {
               if (!r) { fm.className = 'melding melding--feil'; fm.textContent = feil; return; }
-              inn[f.navn] = { value: r.sti, bilde: r.bilde };
-              fm.className = 'melding'; fm.textContent = f.type === 'logo' ? 'Kanten er kuttet og hvit bakgrunn fjernet.' : 'Bildet er klart.';
+              a.bilder[f.navn] = { value: r.sti, bilde: r.bilde };
+              fm.className = 'melding'; fm.textContent = (f.type === 'logo' ? 'Kanten er kuttet og hvit bakgrunn fjernet. ' : 'Bildet er klart. ') + BILDE_MINNE;
               prove.replaceChildren(el('img', { src: r.bilde.data, alt: '' }));
             });
           } });
-          inn[f.navn] = { value: v };
           return el('div', { class: 'felt' }, [el('span', { tekst: f.etikett }), f.type === 'logo' ? el('small', { tekst: 'Tom kant og hvit bakgrunn fjernes av seg selv, så alle logoene blir like store.' }) : null, prove, fil, fm]);
         }
         var input;
-        if (f.type === 'stjerner') {
-          input = el('select', {}, ['', '5', '4', '3', '2', '1'].map(function (n) { return el('option', { value: n, tekst: n ? n + ' ★' : 'Ingen stjerner' }); }));
-          input.value = String(stjerneTall(v) || '');
-        }
-        else if (f.type === 'dato') input = el('input', { type: 'date', value: ISO.test(v) ? v : '' });
-        else if (f.type === 'lenke') input = el('input', { type: 'url', value: v, placeholder: 'https://' });
-        else if (f.type === 'lang') { input = el('textarea', { rows: '5' }); input.value = tilTekst(v); }
-        else input = el('input', { type: 'text', value: tilTekst(v) });
-        inn[f.navn] = input;
+        if (f.type === 'stjerner') input = el('select', {}, ['', '5', '4', '3', '2', '1'].map(function (n) { return el('option', { value: n, tekst: n ? n + ' ★' : 'Ingen stjerner' }); }));
+        else if (f.type === 'dato') input = el('input', { type: 'date' });
+        else if (f.type === 'lenke') input = el('input', { type: 'url', placeholder: 'https://' });
+        else if (f.type === 'lang') input = el('textarea', { rows: '5' });
+        else input = el('input', { type: 'text' });
+        input.value = a.verdier[f.navn] || '';
+        input.addEventListener('input', function () { a.verdier[f.navn] = input.value; husk(); });
         return el('label', { class: 'felt' }, [el('span', { tekst: f.etikett }), f.type === 'dato' && v && !ISO.test(v) ? el('small', { tekst: 'Står som «' + v + '» i dag. Velg datoen på nytt.' }) : null, input]);
       });
       var fm2 = melding('');
-      var boks2 = el('li', { class: 'skjema', style: rutenett ? 'grid-column:1/-1' : null }, feltEl.concat([
+      return el('li', { class: 'skjema', style: rutenett ? 'grid-column:1/-1' : null }, feltEl.concat([
         el('div', { class: 'handlinger' }, [
           el('button', { type: 'button', class: 'stor', tekst: 'Ferdig', onclick: function () {
-            if (datofelt && !inn[datofelt.navn].value) { fm2.className = 'melding melding--feil'; fm2.textContent = 'Velg en dato.'; return; }
+            if (datofelt && !a.verdier[datofelt.navn]) { fm2.className = 'melding melding--feil'; fm2.textContent = 'Velg en dato.'; return; }
             var ny = kopi(post);
             l.felt.forEach(function (f) {
-              var i = inn[f.navn];
-              if (f.type === 'bilde' || f.type === 'logo') { ny[f.navn] = i.value; if (i.bilde) bilder.push(i.bilde); }
-              else if (f.type === 'stjerner') ny[f.navn] = stjerneHtml(i.value);
-              else if (f.type === 'dato' || f.type === 'lenke') ny[f.navn] = i.value.trim();
-              else ny[f.navn] = tilHtml(i.value, f.type === 'lang');
+              var v = a.verdier[f.navn] || '';
+              if (f.type === 'bilde' || f.type === 'logo') { var b = a.bilder[f.navn]; ny[f.navn] = b ? b.value : post[f.navn] || ''; if (b) t.bilder.push(b.bilde); }
+              else if (f.type === 'stjerner') ny[f.navn] = stjerneHtml(v);
+              else if (f.type === 'dato' || f.type === 'lenke') ny[f.navn] = v.trim();
+              else ny[f.navn] = tilHtml(v, f.type === 'lang');
             });
-            ferdig(ny);
+            if (a.indeks < 0) t.poster.unshift(ny); else t.poster[a.indeks] = ny;
+            t.aapent = null;
+            lagreUtkast();
+            t.u.fjernFelt('skjema');
+            m.textContent = '';
+            tegnPaa();
           } }),
-          el('button', { type: 'button', class: 'knapp', tekst: 'Avbryt', onclick: tegnPaa })
+          el('button', { type: 'button', class: 'knapp', tekst: 'Avbryt', onclick: function () { t.aapent = null; t.u.fjernFelt('skjema'); tegnPaa(); } })
         ]), fm2
       ]));
-      return boks2;
     }
 
     tegnPaa();
     return boks;
   }
 
-  function tegnTekster(tekster) {
-    var inn = tekster.map(function (t) {
+  function tegnTekster(f) {
+    var tt = tekstFor(f);
+    var inn = f.tekster.map(function (t) {
+      var n = t.side + ':' + t.nokkel;
       var v = (innhold[t.side] || {})[t.nokkel];
-      return { t: t, input: el('input', { type: 'text', value: tilTekst(v != null ? v : t.standard) }) };
+      var input = el('input', { type: 'text' });
+      input.value = Object.prototype.hasOwnProperty.call(tt.verdier, n) ? tt.verdier[n] : tilTekst(v != null ? v : t.standard);
+      input.addEventListener('input', function () { tt.verdier[n] = input.value; tt.u.endre(n, input.value); });
+      return { t: t, input: input };
     });
     var m = melding('');
     var knapp = el('button', { type: 'button', class: 'stor stor--liten', tekst: 'Lagre', onclick: function () {
       var sider = {};
       inn.forEach(function (x) { sider[x.t.side] = sider[x.t.side] || {}; sider[x.t.side][x.t.nokkel] = tilHtml(x.input.value); });
+      var sendt = tt.u.innsendt();
       knapp.disabled = true; m.className = 'melding'; m.textContent = 'Lagrer …';
       send('/api/save', { pin: pin, sider: sider }).then(function (res) {
         knapp.disabled = false;
-        if (!res.ok) { m.className = 'melding melding--feil'; m.textContent = res.error || 'Lagringen feilet.'; return; }
+        if (!res.ok) { m.className = 'melding melding--feil'; m.textContent = lagrefeil(res); return; }
         Object.keys(sider).forEach(function (s) { innhold[s] = innhold[s] || {}; for (var k in sider[s]) innhold[s][k] = sider[s][k]; });
+        tt.u.bekreft(sendt);
+        for (var n in sendt.felt) if (tt.verdier[n] === sendt.felt[n]) delete tt.verdier[n];
         m.className = 'melding melding--ok'; m.textContent = ferdigTekst(res);
       });
     } });
