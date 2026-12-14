@@ -213,3 +213,14 @@ test('dev-serverens historikk: samme svarform og samme kontroller', () => {
   assert.equal(h.svar('samlinger/aktuelt').status, 400);
   assert.equal(h.svar('index', 'f'.repeat(40)).status, 404);
 });
+
+test('bygget skriver /admin/standard.json med malens tekst og bildesti, før innholdet bakes inn', () => {
+  const rot = mkdtempSync(join(tmpdir(), 'adm12-'));
+  mkdirSync(join(rot, 'templates')); mkdirSync(join(rot, 'content'));
+  writeFileSync(join(rot, 'templates', 'index.html'), '<html><body data-page-key="index"><h1 data-edit="tittel">Malens <em>tittel</em></h1><img data-edit-image="hero" src="/a.jpg"><ul data-editable-list="show"><li data-list-item>x</li></ul></body></html>');
+  writeFileSync(join(rot, 'content', 'index.json'), JSON.stringify({ tittel: 'Kundens tittel', hero: '/b.jpg' }));
+  build({ rot });
+  assert.deepEqual(JSON.parse(readFileSync(join(rot, 'dist', 'admin', 'standard.json'), 'utf8')), {
+    'content/index.json': { tittel: 'Malens <em>tittel</em>', hero: '/a.jpg' }
+  });
+});

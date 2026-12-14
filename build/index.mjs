@@ -185,12 +185,17 @@ function oppdaterSitemap(DIST, stier) {
 }
 
 // Samme kildeoppslag som lagOppslag: naermeste data-content-src, ellers siden selv.
-function noterFelt(dom, side, ut) {
+// standard: malens eget innhold per felt (tekst og bildesti), foer bakingen.
+// Historikken bruker det naar en eldre versjon mangler feltet, altsaa da siden
+// viste malens tekst (oppdrag 10 og 12).
+function noterFelt(dom, side, ut, standard = {}) {
   for (const [attr, medPos] of [['data-edit', false], ['data-edit-image', true], ['data-editable-list', false]]) {
     for (const el of dom.querySelectorAll(`[${attr}]`)) {
       let kilde = side;
       for (let n = el; n; n = n.parentNode) { const k = n.getAttribute && n.getAttribute('data-content-src'); if (k) { kilde = k; break; } }
       const fil = `content/${kilde}.json`, navn = el.getAttribute(attr);
+      const std = (standard[fil] ||= {});
+      if (!(navn in std) && attr !== 'data-editable-list') std[navn] = attr === 'data-edit' ? el.innerHTML.trim() : (el.getAttribute('src') || '');
       (ut[fil] ||= new Set()).add(navn);
       if (medPos) { ut[fil].add(`${navn}@pos`); ut[fil].add(`${navn}@alt`); } // @alt: mediebiblioteket (11)
     }
@@ -257,7 +262,7 @@ export function build(config = {}) {
   // Feltene malene faktisk bruker, per innholdsfil, ogsaa gjennom
   // data-content-src fra andre sider (oppdrag 10). Historikken fjerner bare
   // felt som ingen mal bruker. Bare navn, aldri innhold.
-  const brukteFelt = {};
+  const brukteFelt = {}, malStandard = {};
 
   for (const fil of readdirSync(TPL)) {
     if (!fil.endsWith('.html')) continue;
@@ -278,7 +283,7 @@ export function build(config = {}) {
     const slaOpp = lagOppslag(lastInnhold(side), lastInnhold);
     // Panelet trenger malens eget standardinnhold, saa merkene leses foer bakingen.
     panelFunn.push(lesPanel(dom, side));
-    noterFelt(dom, side, brukteFelt);
+    noterFelt(dom, side, brukteFelt, malStandard);
     if (side === 'index') nettsted = lesNettsted(dom);
 
     treff += bakeTekst(dom, slaOpp);
@@ -375,6 +380,7 @@ export function build(config = {}) {
   writeFileSync(join(DIST, 'admin', 'revisjoner.json'), JSON.stringify(revisjoner, null, 2));
   writeFileSync(join(DIST, 'admin', 'felt.json'), JSON.stringify(
     Object.fromEntries(Object.entries(brukteFelt).map(([f, s]) => [f, [...s].sort()])), null, 2));
+  writeFileSync(join(DIST, 'admin', 'standard.json'), JSON.stringify(malStandard, null, 2));
   // Mediebiblioteket (oppdrag 11): bare offentlige bildestier, maal og bruk.
   skrivMedieindeks({ statisk: STATISK, innhold: INNHOLD, dist: DIST });
 

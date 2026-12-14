@@ -191,9 +191,13 @@
     var boks = el('div', { klasse: 'ohk__boks', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ohk-tittel' });
     lag.appendChild(boks);
     doc.body.appendChild(lag);
-    var kjentFelt = null;
+    var kjentFelt = null, malStandard = {};
     rot.fetch('/admin/felt.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { if (j && j['content/' + bro.side + '.json']) kjentFelt = j['content/' + bro.side + '.json']; }, function () {});
+    // Malens tekst per felt. Mangler et felt i en eldre versjon, viste siden
+    // malens tekst den gang, og da er det den som hentes tilbake.
+    rot.fetch('/admin/standard.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && j['content/' + bro.side + '.json']) malStandard = j['content/' + bro.side + '.json']; }, function () {});
 
     function lukk() {
       lag.remove();
@@ -242,6 +246,10 @@
         var feil = !svar[0].ok ? svar[0] : !svar[1].ok ? svar[1] : null;
         if (feil) { visning('Versjonen fra ' + dato(x.dato), [el('p', { klasse: 'ohk__varsel', role: 'alert', tekst: feilTekst(feil) })], [knapp('Tilbake til listen', liste)]); return; }
         var gammel = svar[0].j.innhold || {}, naa = svar[1].j.innhold || {};
+        for (var sk in malStandard) {
+          if (Object.prototype.hasOwnProperty.call(malStandard, sk) && !Object.prototype.hasOwnProperty.call(gammel, sk) &&
+              Object.prototype.hasOwnProperty.call(naa, sk)) gammel[sk] = malStandard[sk];
+        }
         var o = {
           redigerbar: bro.redigerbar,
           kjent: kjentFelt ? function (k) { return kjentFelt.indexOf(k) !== -1; } : null,

@@ -62,7 +62,7 @@ test('T8 A: vis, gjenopprett, avbryt, gjenta, bekreft, publiser', async () => {
     'Bilde: hero_bilde': 'bilde-mangler',
     'Felt: gammelt_felt': 'ikke-i-mal',
     'Felt: utgaatt_felt': 'fjernes',
-    'Felt: telefon': 'nytt'
+    'Felt: telefon': 'endret'
   });
   const boks = await n.side.locator('.ohk').textContent();
   assert.match(boks, /Bildet fra den gang finnes ikke lenger/);
@@ -84,7 +84,8 @@ test('T8 A: vis, gjenopprett, avbryt, gjenta, bekreft, publiser', async () => {
   await n.side.locator('.ohk').waitFor({ state: 'detached' });
   assert.equal(await n.side.textContent('h1[data-edit="tittel"]'), 'Gammel tittel');
   assert.match(await n.side.getAttribute('img[data-edit-image="hero_bilde"]', 'src'), /bilde-2\.svg$/, 'dagens bilde står');
-  assert.equal(await n.side.textContent('[data-edit="telefon"]'), '111 11 111', 'nytt felt beholdes');
+  // Telefon fantes ikke i fila den gang: siden viste malens nummer, og det hentes tilbake.
+  assert.equal(await n.side.textContent('[data-edit="telefon"]'), '000 00 000', 'malens tekst fra den gang');
   await n.side.waitForFunction(() => document.querySelector('.adm__utkast').textContent === 'Utkast lagret i denne fanen');
   const [lagret] = await utkast(n.side);
   assert.equal(lagret.tittel, 'Gammel tittel');
@@ -102,11 +103,11 @@ test('T8 A: vis, gjenopprett, avbryt, gjenta, bekreft, publiser', async () => {
   await n.side.getByText('Publisert', { exact: true }).waitFor();
   const sendt = lagringer(n.nett);
   assert.equal(sendt.length, 1);
-  assert.deepEqual(sendt[0].kropp.edits, { tittel: 'Gammel tittel' });
+  assert.deepEqual(sendt[0].kropp.edits, { tittel: 'Gammel tittel', telefon: '000 00 000' });
   assert.deepEqual(sendt[0].kropp.fjern, ['utgaatt_felt']);
   assert.ok(sendt[0].kropp.revisjoner['content/index.json'], 'revisjonskontroll som ellers');
   assert.deepEqual(json(p, 'content/index.json'), {
-    tittel: 'Gammel tittel', hero_bilde: '/assets/bilde-2.svg', gammelt_felt: 'Endret senere', telefon: '111 11 111'
+    tittel: 'Gammel tittel', hero_bilde: '/assets/bilde-2.svg', gammelt_felt: 'Endret senere', telefon: '000 00 000'
   });
 
   // Ny versjon på toppen, de gamle står som før.
