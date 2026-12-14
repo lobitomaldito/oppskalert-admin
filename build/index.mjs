@@ -10,6 +10,7 @@ import { bakeTekst, bakeBilder, bakeLister, settStilProp, settFokuspunkt } from 
 import { lesSamlinger, synlige, slugErGyldig } from './samling.mjs';
 import { bakInnleggside, lagSkjema, renTekst } from './innleggside.mjs';
 import { blobSha, MANGLER } from '../api/_git.mjs';
+import { skrivMedieindeks } from './media.mjs';
 
 const EDITOR = fileURLToPath(new URL('../editor/', import.meta.url));
 
@@ -354,6 +355,8 @@ export function build(config = {}) {
     revisjoner[`content/samlinger/${navn}.json`] = revisjon(join(rot, 'content', 'samlinger', `${navn}.json`));
   }
   writeFileSync(join(DIST, 'admin', 'revisjoner.json'), JSON.stringify(revisjoner, null, 2));
+  // Mediebiblioteket (oppdrag 11): bare offentlige bildestier, maal og bruk.
+  skrivMedieindeks({ statisk: STATISK, innhold: INNHOLD, dist: DIST });
 
   // Etter alle innleggssidene er skrevet, saa sitemap-en teller faktisk
   // bygde stier og ikke bare content/samlinger/-JSON-en (et innlegg med

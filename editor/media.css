@@ -1,0 +1,82 @@
+/* Mediebiblioteket (oppdrag 11). Lastes av editor/media.js, bare for admin.
+   Fargene er sidens egne --adm-*, som resten av editoren. */
+.adm-media [hidden] { display: none !important; }
+.adm-media {
+  position: fixed; inset: 0; z-index: 1000000; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.55); font-family: system-ui, -apple-system, sans-serif;
+}
+.adm-media__boks {
+  display: flex; flex-direction: column; width: min(960px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+  background: var(--adm-flate); color: var(--adm-tekst); border-radius: 16px; overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+}
+.adm-media__topp {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px 10px 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--adm-tekst) 16%, transparent);
+}
+.adm-media__tittel { flex: 1 1 0; min-width: 0; margin: 0; font: 700 18px/1.3 system-ui, -apple-system, sans-serif; color: inherit; }
+.adm-media__innhold { flex: 1; min-height: 0; overflow: auto; padding: 16px 18px 18px; }
+.adm-media__hjelp { margin: 0 0 12px; font-size: 14px; line-height: 1.45; }
+.adm-media__etikett { display: block; margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+.adm-media__felt {
+  box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 10px; font: 16px/1.3 system-ui, sans-serif;
+  border: 1px solid color-mix(in srgb, var(--adm-tekst) 45%, transparent); background: color-mix(in srgb, var(--adm-tekst) 8%, transparent); color: inherit;
+}
+.adm-media__felt:disabled { opacity: 0.5; }
+.adm-media__antall { margin: 10px 0 0; font-size: 14px; }
+.adm-media__rutenett {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px;
+  list-style: none; margin: 12px 0 0; padding: 0;
+}
+.adm-media__kort {
+  box-sizing: border-box; width: 100%; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  padding: 8px; border: 2px solid transparent; border-radius: 12px; cursor: pointer; text-align: left;
+  background: color-mix(in srgb, var(--adm-tekst) 8%, transparent); color: inherit; font: 13px/1.35 system-ui, sans-serif;
+}
+.adm-media__kort:hover { background: color-mix(in srgb, var(--adm-tekst) 16%, transparent); }
+.adm-media__kort[aria-current="true"] { border-color: var(--adm-aksent); }
+.adm-media__kort img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: color-mix(in srgb, var(--adm-tekst) 12%, transparent); }
+.adm-media__navn { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.adm-media__merke { font-size: 13px; }
+.adm-media__merke--mangler, .adm-media__feil {
+  padding: 3px 8px; border-radius: 6px; background: var(--adm-fare); color: #fff; font-weight: 700;
+}
+.adm-media__feil { margin: 0 0 10px; padding: 8px 12px; font-size: 14px; line-height: 1.4; }
+.adm-media__kort:focus-visible, .adm-media__fokus:focus-visible, .adm-media__felt:focus-visible,
+.adm-media__valg input:focus-visible, .adm-media .adm__btn:focus-visible {
+  outline: 3px solid var(--adm-aksent); outline-offset: 2px;
+}
+.adm-media__bunn { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 16px; }
+.adm-media__bunn .adm-media__feil { flex: 1 1 100%; margin: 0; }
+.adm-media__fil { display: none; }
+
+.adm-media__detalj { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.adm-media__fokus { position: relative; display: inline-block; max-width: 100%; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
+.adm-media__fokus img, .adm-media__hele { display: block; max-width: 100%; max-height: 44vh; border-radius: 8px; }
+.adm-media__punkt {
+  position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; pointer-events: none;
+  border: 3px solid #fff; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000;
+}
+.adm-media__proeve { width: 240px; max-width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 8px; }
+.adm-media__proeve img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.adm-media__fokusdel .adm-media__hjelp { margin-top: 8px; }
+.adm-media__bruk { margin: 0 0 14px; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+.adm-media__alt { display: block; opacity: 0.85; }
+.adm-media__altdel { margin-top: 12px; }
+.adm-media__valg { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.adm-media__valg input { width: 22px; height: 22px; margin: 0; flex-shrink: 0; }
+
+/* Bildemenyen (Bytt bilde, Velg fra biblioteket, Flytt utsnitt): T6 krever
+   44 x 44 px trykkflater. */
+.adm-imgmenu { flex-wrap: wrap; max-width: calc(100vw - 16px); }
+.adm-imgmenu button { min-height: 44px; min-width: 44px; }
+
+@media (max-width: 600px) {
+  .adm-media { align-items: stretch; }
+  .adm-media__boks { width: 100%; max-height: none; height: 100%; border-radius: 0; }
+  .adm-media__topp { padding: 8px 8px 8px 14px; }
+  .adm-media__innhold { padding: 12px 14px 16px; }
+  .adm-media__rutenett { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .adm-media__detalj { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .adm-media__bunn .adm__btn { flex: 1 1 100%; }
+}
