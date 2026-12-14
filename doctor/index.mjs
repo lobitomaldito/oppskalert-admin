@@ -20,12 +20,13 @@ import sidestruktur from './regler/sidestruktur.mjs';
 import hardkodetArstall from './regler/hardkodet-arstall.mjs';
 import toneOgEdit from './regler/tone-og-edit.mjs';
 import editSkript from './regler/edit-skript.mjs';
+import loggInn from './regler/logg-inn-knapp.mjs';
 
 export const STANDARDREGLER = [
   margin, strongB, tokens, fonts, byggetid, strek, ikkeXmenY, sidenokkel,
   dekningTekst, dekningListe, dekningRammeTekst, dekningBilde, dekningRammeBilde, gjentattGruppe,
   samlingMal, samlingFelt, malUnderstrek, apiModultype,
-  dodeLenker, sidehode, sidestruktur, hardkodetArstall, toneOgEdit, editSkript
+  dodeLenker, sidehode, sidestruktur, hardkodetArstall, toneOgEdit, editSkript, loggInn
 ];
 
 export function kjor(prosjekt, regler = STANDARDREGLER) {

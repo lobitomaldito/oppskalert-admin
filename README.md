@@ -400,8 +400,11 @@ Fonts, `api/*.js` med et modulsystem som ikke stemmer med `"type"` i
 Dekningskontrollen under), lenker uten mål (`href="#"`, tom `href`, eller et
 internt anker uten matchende `id`), manglende `<title>`/meta description/
 favicon på en side, manglende `templates/404.html`, en header/nav uten
-lenke hjem, og en mal med `data-page-key` som ikke laster `/admin/edit.js`
-(`edit-skript`, da åpner ingenting innloggingen). Disse varsles: umålt byggetid, tankestrek, mulige «ikke X, men
+lenke hjem, en mal med `data-page-key` som ikke laster `/admin/edit.js`
+(`edit-skript`, da åpner ingenting innloggingen), en redigerbar mal uten
+synlig «Logg inn» (`logg-inn-knapp`: et element med `data-admin-login`), og
+`--adm-aksent` med under 2:1 kontrast mot `--adm-flate` (`admin-tokens`, da blir
+Publiser-knappen usynlig). Disse varsles: umålt byggetid, tankestrek, mulige «ikke X, men
 Y»-setninger, manglende redigeringsmarkør i `li`, `h4` og topp-/bunntekst, tre
 eller flere like søsken-elementer på rad, og et hardkodet årstall ved siden av
 `©`. Varsler er kandidater til gjennomlesing og stopper ingenting.

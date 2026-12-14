@@ -59,7 +59,7 @@ test('manglende admin-tokens er en feil', () => {
 });
 
 test('fem tokens definert og fila lenket fra en mal er greit', () => {
-  const css = ':root{--adm-aksent:#111;--adm-flate:#222;--adm-tekst:#333;--adm-fare:#444;--adm-ok:#555}';
+  const css = ':root{--adm-aksent:#3d6be0;--adm-flate:#1c1b1a;--adm-tekst:#333;--adm-fare:#444;--adm-ok:#555}';
   assert.deepEqual(tokens.sjekk(p([
     { sti: 'static/css/tokens.css', tekst: css },
     { sti: 'templates/index.html', tekst: '<link rel="stylesheet" href="/css/tokens.css">' }
@@ -335,4 +335,37 @@ test('mal med data-page-key uten /admin/edit.js er en feil (Waaltorp 2026-11-18)
   assert.equal(editFeil([
     { sti: 'templates/index.html', tekst: '<body data-page-key="index"><script src="/admin/edit.json"></script></body>' }
   ]).length, 1);
+});
+
+test('redigerbar mal uten synlig Logg inn er en feil (Vertical Decisions 2026-12-14)', () => {
+  const loggFeil = (filer) => kjor(p(filer)).feil.filter((f) => f.regel === 'logg-inn-knapp');
+  const funn = loggFeil([
+    { sti: 'templates/index.html', tekst: '<body data-page-key="index">\n<footer>x</footer></body>' },
+    { sti: 'templates/om.html', tekst: '<body data-page-key="om"><!-- <button data-admin-login> --></body>' }
+  ]);
+  assert.deepEqual(funn.map((f) => `${f.fil}:${f.linje}`), ['templates/index.html:2', 'templates/om.html:0']);
+  assert.match(funn[0].melding, /data-admin-login/);
+
+  assert.deepEqual(loggFeil([
+    { sti: 'templates/index.html', tekst: '<body data-page-key="index"><button type="button" data-admin-login>Logg inn</button></body>' },
+    { sti: 'templates/404.html', tekst: '<body data-page-key="404">x</body>' },
+    { sti: 'templates/demo.html', tekst: '<body>uten noekkel</body>' }
+  ]), []);
+});
+
+test('like admin-farger gir usynlig Publiser-knapp og er en feil (Vertical Decisions 2026-12-14)', () => {
+  const css = (aksent, flate) => `:root{--adm-aksent: ${aksent};\n--adm-flate: ${flate};--adm-tekst:#fff;--adm-fare:#c00;--adm-ok:#0a0}`;
+  const sjekk = (aksent, flate) => tokens.sjekk(p([
+    { sti: 'templates/index.html', tekst: '<link rel="stylesheet" href="/css/tokens.css">' },
+    { sti: 'static/css/tokens.css', tekst: css(aksent, flate) }
+  ]));
+  const funn = sjekk('#17284a', '#17284A');
+  assert.equal(funn.length, 1);
+  assert.match(funn[0].melding, /usynlig/);
+  assert.equal(funn[0].linje, 1);
+  assert.equal(sjekk('#1a2b4c', '#17284a').length, 1);
+  assert.deepEqual(sjekk('#E2B54A', '#17284a'), []);
+  assert.deepEqual(sjekk('#fff', '#000'), []);
+  assert.deepEqual(sjekk('#2f6f5e', '#1c1b1a'), []); // testprosjektene, 2,9:1
+  assert.deepEqual(sjekk('var(--aksent)', '#17284a'), []);
 });

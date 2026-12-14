@@ -41,6 +41,41 @@ export default {
         melding: `${definerer[0].sti} definerer admin-fargene, men ingen mal lenker til den. Legg inn en <link> i <head>.`
       }];
     }
+
+    // Publiser-knappen er tekst i --adm-flate paa --adm-aksent. Like (eller
+    // nesten like) farger gir en usynlig knapp. Vertical Decisions 2026-12-14
+    // hadde begge satt til samme marineblaa. Bare hex-verdier sjekkes.
+    const fil = definerer[0];
+    const aksent = hex(verdi(fil.tekst, '--adm-aksent'));
+    const flate = hex(verdi(fil.tekst, '--adm-flate'));
+    if (aksent && flate && kontrast(aksent, flate) < 2) {
+      return [{
+        fil: fil.sti, linje: fil.tekst.slice(0, fil.tekst.indexOf('--adm-aksent')).split('\n').length,
+        melding: `--adm-aksent og --adm-flate er for like (kontrast ${kontrast(aksent, flate).toFixed(1)}:1), saa Publiser-knappen i admin blir usynlig. Bruk sidens aksentfarge, med minst 2:1 mot --adm-flate.`
+      }];
+    }
     return [];
   }
 };
+
+function verdi(css, navn) {
+  const m = css.match(new RegExp(navn + '\\s*:\\s*([^;}]+)'));
+  return m ? m[1].trim() : null;
+}
+
+function hex(v) {
+  const m = v && v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!m) return null;
+  const h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+
+// WCAG-kontrast mellom to rgb-trippel.
+function kontrast(a, b) {
+  const lys = (rgb) => {
+    const [r, g, bl] = rgb.map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [l1, l2] = [lys(a), lys(b)].sort((x, y) => y - x);
+  return (l1 + 0.05) / (l2 + 0.05);
+}
