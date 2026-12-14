@@ -99,9 +99,20 @@
   // sessionStorage can be forged from devtools, so re-verify server-side
   // before building anything below. Nothing renders for an unverified PIN.
   verifyPin(storedPin).then(function (res) {
-    if (res.ok) initEditor(storedPin);
+    if (res.ok) lastUtkast(function () { initEditor(storedPin); });
     else sessionStorage.removeItem('admin_pin'); // stale/rotated/forged -> back to public view, silently
   });
+
+  // Utkastmodulen (editor/utkast.js) hentes foerst her, etter at PIN-en er
+  // verifisert, saa en besoekende aldri laster den. Feiler hentingen, bygges
+  // editoren likevel, bare uten utkast i fanen (se utkastStatus).
+  function lastUtkast(ferdig) {
+    if (window.oppskalertUtkast) return ferdig();
+    var s = document.createElement('script'), kalt = false;
+    s.src = '/admin/utkast.js';
+    s.onload = s.onerror = function () { if (!kalt) { kalt = true; ferdig(); } };
+    document.head.appendChild(s);
+  }
 
   function initEditor(pin) {
 
@@ -266,8 +277,10 @@
     '<span class="adm__tag">✎ Admin</span>' +
     '<button class="adm__btn" data-act="toggle">Rediger</button>' +
     '<button class="adm__btn" data-act="undo" hidden title="Angre siste endring (Cmd/Ctrl+Z)">↶ Angre</button>' +
-    '<button class="adm__btn adm__btn--primary" data-act="publish" hidden>Publiser</button>' +
+    '<button class="adm__btn adm__btn--primary" data-act="publish" aria-label="Publiser endringer" hidden>Publiser<span class="adm__lang"> endringer</span></button>' +
+    '<button class="adm__btn" data-act="forkast" hidden>Forkast</button>' +
     '<a class="adm__btn" data-act="panel" href="/admin/panel" hidden>Kontrollpanel</a>' +
+    '<span class="adm__utkast" aria-live="polite"></span>' +
     '<span class="adm__status"></span>' +
     '<button class="adm__btn adm__btn--ghost" data-act="logout">Logg ut</button>';
   document.body.appendChild(bar);
@@ -278,8 +291,7 @@
     adminFooterLink.textContent = 'Logg ut';
     adminFooterLink.onclick = function (e) {
       e.preventDefault();
-      sessionStorage.removeItem('admin_pin');
-      location.href = location.pathname;
+      loggUt();
     };
   }
 
@@ -287,6 +299,9 @@
   // det ligger nye omtaler fra kundene og venter.
   (function () {
     var panelBtn = bar.querySelector('[data-act="panel"]');
+    // Panelet ligger i samme fane, saa utkastet venter her til hun kommer
+    // tilbake. Skrives straks, ikke etter 500 ms, foer siden forlates.
+    panelBtn.addEventListener('click', function () { sync(); if (u) u.lagreNaa(); });
     fetch('/admin/panel.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
       if (!p) return;
       panelBtn.hidden = false;
@@ -302,6 +317,8 @@
   var publishBtn = bar.querySelector('[data-act="publish"]');
   var toggleBtn  = bar.querySelector('[data-act="toggle"]');
   var undoBtn    = bar.querySelector('[data-act="undo"]');
+  var forkastBtn = bar.querySelector('[data-act="forkast"]');
+  var utkastEl   = bar.querySelector('.adm__utkast');
 
   // Single hidden file-input reused for all uploads
   var fileInput = document.createElement('input');
@@ -491,15 +508,20 @@
     [].slice.call(document.querySelectorAll('[data-content-src], [data-editable-list][data-panel]')).forEach(function (m) {
       m.classList.toggle('adm-readonly', on);
     });
-    toggleBtn.textContent = on ? 'Avslutt' : 'Rediger';
-    publishBtn.hidden = !on;
+    // Paa smal skjerm vises bare foerste ord (edit.css), navnet er det samme.
+    toggleBtn.innerHTML = on ? 'Avslutt<span class="adm__lang"> redigering</span>' : 'Rediger';
+    toggleBtn.setAttribute('aria-label', on ? 'Avslutt redigering' : 'Rediger');
+    oppdaterKnapper();
     refreshUndoBtn();
-    status.textContent = on ? 'Klikk i teksten eller på et bilde for å bytte …' : '';
+    status.textContent = on ? 'Klikk i teksten eller på et bilde for å bytte …'
+      : antallEndret ? 'Slik ser siden ut. Endringene er ikke publisert ennå.' : '';
   }
 
+  // Avslutt redigering er en forhaandsvisning: utkast og angrehistorikk blir
+  // staaende, saa Angre virker ogsaa etter at hun har sett paa resultatet.
+  // Bare Forkast og en godkjent publisering starter historikken paa nytt.
   function setEditing(on) {
     editing = on;
-    if (!on) undoStack = []; // fresh history each editing session
     applyEditingState();
   }
 
@@ -738,10 +760,11 @@
       // publisering, og den peker paa fila commit-et legger igjen.
       if (onUrl) { onUrl(url, data); }
       else { applyImage(el, data); el.setAttribute('data-img-url', url); }
+      // Bildefila ligger bare i minnet, aldri i utkastet (KONTRAKT.md).
       if (koeStorrelse() > MAKS_KOE * 0.8) {
-        status.textContent = '✓ Bilde klart. Køen er nesten full, trykk Publiser snart.';
+        status.textContent = '✓ Bilde klart. Køen er nesten full, trykk Publiser snart. Bildet må velges på nytt hvis du laster siden på nytt.';
       } else {
-        status.textContent = '✓ Bilde klart. Husk å Publisere.';
+        status.textContent = '✓ Bilde klart. Bildet må velges på nytt hvis du laster siden på nytt.';
       }
     });
   }
@@ -978,10 +1001,12 @@
   //  TOOLBAR EVENTS
   // -------------------------------------------------------
   bar.addEventListener('click', function (e) {
-    var act = e.target.getAttribute('data-act');
+    var b = e.target.closest && e.target.closest('[data-act]');
+    var act = b && b.getAttribute('data-act');
     if (act === 'toggle')  setEditing(!editing);
     if (act === 'undo')    undo();
-    if (act === 'logout')  { sessionStorage.removeItem('admin_pin'); location.href = location.pathname; }
+    if (act === 'logout')  loggUt();
+    if (act === 'forkast') forkast();
     if (act === 'publish') publish();
   });
 
@@ -1129,7 +1154,9 @@
     status.textContent = 'PIN oppdatert. Trykk Publiser igjen.';
   }
 
-  function publish() {
+  // Alt som publiseres fra siden, i samme form som content/<side>.json.
+  // Brukes av Publiser og av utkastet, saa de alltid ser det samme.
+  function samle() {
     var edits = {};
     textFields.forEach(function (el) {
       var html = normalizeHtml(cleanFieldHtml(el).trim(), el);
@@ -1145,6 +1172,22 @@
     listContainers.forEach(function (c) {
       edits[c.getAttribute('data-editable-list')] = collectList(c);
     });
+    return edits;
+  }
+
+  // Et svar som ikke kom, eller kom som en feilside fra Vercel (504), sier
+  // ingenting om commit-en gikk gjennom. Da skal hun verken faa "publisert"
+  // eller "ingenting er publisert".
+  var TIDSAVBRUDD = 120000;
+  var UKJENT_UTFALL = '✗ Fikk ikke svar fra serveren i tide, så vi vet ikke om publiseringen gikk gjennom. ' +
+    'Vent et minutt og se på den offentlige siden før du prøver igjen. Endringene står fortsatt her.';
+  function trygtVidere() {
+    return ' Ingenting er publisert. Endringene står på siden' +
+      (u && u.status() !== 'feil' ? ' og i utkastet i denne fanen.' : '. Ikke last siden på nytt før du har publisert.');
+  }
+
+  function publish() {
+    var edits = samle();
 
     // Angre erstatter innerHTML i redigeringsomraadet, saa et bilde klienten har
     // angret finnes ikke lenger som data-img-url i DOM-en. Uten denne filtreringen
@@ -1162,10 +1205,19 @@
     }
     ventendeBilder = beholdt;
 
+    // Det som faktisk sendes. Etter godkjent svar rydder bekreft() bare dette,
+    // saa noe hun skriver mens lagringen gaar, blir staaende i utkastet.
+    sync();
+    var sendt = u ? u.innsendt() : null;
+    var bilderSendt = ventendeBilder.length;
+
     status.textContent = 'Publiserer …';
     publishBtn.disabled = true;
+    var ctl = window.AbortController ? new AbortController() : null, avbrutt = false;
+    var vakt = setTimeout(function () { avbrutt = true; if (ctl) ctl.abort(); }, TIDSAVBRUDD);
     fetch('/api/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
+      signal: ctl ? ctl.signal : undefined,
       body: JSON.stringify({
         page: pageKey,
         pin: currentPin(),
@@ -1181,24 +1233,32 @@
         return r.text().then(function (t) {
           var j = null;
           try { j = JSON.parse(t); } catch (e) {}
+          var ukjent = r.status === 504 || (r.status >= 500 && (!j || typeof j !== 'object'));
           if (!j || typeof j !== 'object') {
-            j = { error: 'Serveren svarte ' + r.status + ' uten et svar vi kan lese. Endringene dine står fortsatt på siden, prøv Publiser igjen om litt.' };
+            j = { error: 'Serveren svarte ' + r.status + ' uten et svar vi kan lese.' };
           }
-          return { ok: r.ok, status: r.status, j: j };
+          return { ok: r.ok, status: r.status, j: j, ukjent: ukjent };
         });
       })
       .then(function (res) {
+        clearTimeout(vakt);
         if (res.ok && res.j.ok) {
           ventendeBilder = [];
+          // Det publiserte er nytt grunnlag. Endret hun noe mens lagringen
+          // gikk, er det fortsatt en endring, og blir i utkastet.
+          original = edits;
+          origSnap = captureState();
+          if (u) u.bekreft(sendt);
+          sync();
           showPublishModal(Math.round((res.j.rebuildMs || 50000) / 1000));
           return;
         }
         publishBtn.disabled = false;
-        status.textContent = '✗ ' + (res.j.error || 'Feil');
+        if (res.ukjent) { status.textContent = UKJENT_UTFALL; return; }
         // Serveren har avvist en bildepost. Den blir aldri godtatt senere heller,
         // saa koeen maa toemmes: ellers sender hver ny Publiser den samme posten,
         // og eneste vei ut er en omlasting som kaster alle tekstendringene.
-        if (res.status === 400) {
+        if (res.status === 400 && bilderSendt) {
           // Bare elementene i den avviste bunken skal ryddes. data-img-url er
           // ikke et koeflagg: for et bilde som allerede ER publisert, er det
           // feltets kilde til den ekte filstien. Ryddes det bort der, faller
@@ -1215,22 +1275,30 @@
               merkede[mi].removeAttribute('data-img-url');
             }
           }
-          status.textContent = '✗ ' + (res.j.error || 'Bildet ble avvist') + ' Bildet er fjernet fra køen, teksten din står fortsatt på siden.';
-          return;
-        }
-        // For stor publisering: serveren sier hvor mye som er for mye, og en ny
-        // PIN hjelper ikke. La feilteksten staa i stedet for aa spoerre om PIN.
-        if (res.status === 413) {
-          status.textContent = '✗ ' + res.j.error;
+          status.textContent = '✗ ' + (res.j.error || 'Bildet ble avvist') + ' Bildet er fjernet fra køen, teksten din står fortsatt på siden. Ingenting er publisert.';
           return;
         }
         // Wrong PIN: let it be corrected right here. "Logg ut" reloads the page,
         // which would discard everything edited so far, so that must not be the
         // only way out. 429 (locked out) is deliberately excluded: re-asking
         // there just invites more attempts against a lock that has to time out.
-        if (res.status === 401) offerPinRetry();
+        if (res.status === 401) {
+          status.textContent = '✗ Feil PIN, eller innloggingen har gått ut.' + trygtVidere();
+          offerPinRetry();
+          return;
+        }
+        // 413 (for stor), 429 (for mange forsoek) og 500: serverens egen
+        // forklaring, og hva som skjedde med arbeidet hennes.
+        status.textContent = '✗ ' + (res.j.error || 'Serveren svarte ' + res.status + '.') + trygtVidere();
       })
-      .catch(function (err) { publishBtn.disabled = false; status.textContent = '✗ ' + err; });
+      // Frakoblet: fetch kaster TypeError ("Failed to fetch", "Load failed").
+      // Den teksten sier ingenting til en kunde.
+      .catch(function () {
+        clearTimeout(vakt);
+        publishBtn.disabled = false;
+        status.textContent = avbrutt ? UKJENT_UTFALL
+          : '✗ Fikk ikke kontakt med serveren. Sjekk nettforbindelsen og trykk Publiser igjen.' + trygtVidere();
+      });
   }
 
   // -------------------------------------------------------
@@ -1277,6 +1345,263 @@
       publishBtn.disabled = false;
       status.textContent = '✓ Publisert. Last inn siden manuelt for å se endringene.';
     });
+  }
+
+  // -------------------------------------------------------
+  //  UTKAST I FANEN (editor/utkast.js, KONTRAKT.md «Utkast»)
+  // -------------------------------------------------------
+  // Utkastet holder bare feltene som er ulike det publiserte, i samme form som
+  // Publiser sender. Aldri et DOM-utdrag, aldri bildefiler. Alt som endrer et
+  // felt, en liste, et bilde eller et utsnitt gaar gjennom DOM-en, saa en
+  // MutationObserver fanger tekst under skriving, Angre, listeknappene og
+  // utsnitt uten at hver av dem maa huske aa melde fra.
+  var U = window.oppskalertUtkast, u = null, klar = false, forlater = false;
+  var original = samle(), origSnap = captureState(), antallEndret = 0, listMaler = {};
+  var tillatte = {};
+  Object.keys(original).forEach(function (k) { tillatte[k] = 1; });
+  imageFields.forEach(function (el) { tillatte[el.getAttribute('data-edit-image') + '@pos'] = 1; });
+  // Hver post gjenskapes fra sin egen mal etter indeks, som i build/bake.mjs.
+  listContainers.forEach(function (c) {
+    listMaler[c.getAttribute('data-editable-list')] = [].slice.call(c.querySelectorAll('[data-list-item]'))
+      .map(function (el) { return el.cloneNode(true); });
+  });
+
+  function har(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function lik(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+
+  // Stier til bilder som bare finnes i minnet (ikke publisert ennaa).
+  function ventendeStier() {
+    var ut = {};
+    for (var i = 0; i < ventendeBilder.length; i++) ut['/' + String(ventendeBilder[i].sti).replace(/^static\//, '')] = ventendeBilder[i].data;
+    return ut;
+  }
+  function bilderIMinnet() {
+    var stier = ventendeStier(), merkede = document.querySelectorAll('[data-img-url]');
+    for (var i = 0; i < merkede.length; i++) if (stier[merkede[i].getAttribute('data-img-url')]) return true;
+    return false;
+  }
+  // Verdien slik den skal ligge i utkastet. En sti til et bilde som ikke er
+  // publisert, ville pekt paa en fil som ikke finnes etter omlasting. I et
+  // tekstfelt eller et bildefelt byttes den mot bildedataene, og da holder
+  // utkast.js feltet i minnet og spoer foer siden forlates. I en liste tas
+  // bare bildet ut, saa teksten i lista overlever og kortet faar bildet det
+  // hadde (malen) i stedet for en brutt sti.
+  function utkastVerdi(v) {
+    var stier = ventendeStier(), s;
+    function bytt(t) { for (s in stier) t = t.split(s).join(stier[s]); return t; }
+    function ventende(t) { if (/^data:/.test(t)) return true; for (s in stier) if (t.indexOf(s) !== -1) return true; return false; }
+    if (typeof v === 'string') return bytt(v);
+    if (Object.prototype.toString.call(v) !== '[object Array]') return v;
+    return v.map(function (post) {
+      var ut = {};
+      for (var k in post) if (har(post, k) && !(typeof post[k] === 'string' && ventende(post[k]))) ut[k] = post[k];
+      return ut;
+    });
+  }
+
+  function sync() {
+    if (!klar) return;
+    var naa = samle(), gjeldende = u ? u.felt() : {}, n = 0, k;
+    for (k in naa) {
+      if (lik(naa[k], original[k])) { if (u && har(gjeldende, k)) u.fjernFelt(k); continue; }
+      n++;
+      var v = utkastVerdi(naa[k]);
+      if (u && !lik(v, gjeldende[k])) u.endre(k, v);
+    }
+    // Et utsnitt som er angret bort, eller et felt som ikke finnes paa siden.
+    if (u) for (k in gjeldende) if (!har(naa, k) && !har(original, k)) u.fjernFelt(k);
+    antallEndret = n;
+    oppdaterKnapper();
+  }
+
+  function oppdaterKnapper() {
+    var endret = antallEndret > 0 || bilderIMinnet();
+    publishBtn.hidden = !(editing || endret);
+    forkastBtn.hidden = !endret;
+  }
+
+  function utkastStatus(s, info) {
+    utkastEl.textContent =
+      s === 'ulagret' ? 'Ulagrede endringer'
+      : s === 'lokal' ? 'Utkast lagret i denne fanen'
+      : s === 'feil' ? 'Utkastet kan ikke lagres i denne fanen. Publiser før du laster siden på nytt.'
+      : '';
+    utkastEl.title = s === 'lokal' ? 'Ligger bare i denne fanen. Lukker du fanen eller bytter enhet, er utkastet borte.' : '';
+  }
+
+  // Innhold fra fanen rendres som HTML igjen. Det er vaar egen lagring, men
+  // sessionStorage kan endres fra konsollen, saa skript og hendelser renses bort.
+  function rens(html) {
+    var t = document.createElement('template');
+    t.innerHTML = String(html);
+    [].slice.call(t.content.querySelectorAll('*')).forEach(function (el) {
+      if (/^(SCRIPT|BASE|META|LINK|OBJECT)$/.test(el.tagName)) { el.remove(); return; }
+      [].slice.call(el.attributes).forEach(function (a) {
+        if (/^on/i.test(a.name) || a.name === 'srcdoc' ||
+            (/^(href|src|xlink:href|action|formaction)$/i.test(a.name) && /^\s*(javascript|vbscript):/i.test(a.value))) {
+          el.removeAttribute(a.name);
+        }
+      });
+    });
+    return t.innerHTML;
+  }
+  var POS_GYLDIG = /^\d{1,3}(\.\d+)?% \d{1,3}(\.\d+)?%$/;
+  function trygUrl(v) {
+    return typeof v === 'string' && /^(https?:\/\/|(?![a-z][a-z0-9+.-]*:))[^"'()\s<>]+$/i.test(v);
+  }
+  function settPos(el, pos) {
+    if (!POS_GYLDIG.test(pos)) return;
+    if (el.tagName === 'IMG') el.style.objectPosition = pos; else el.style.backgroundPosition = pos;
+  }
+
+  // Lista bygges paa nytt fra utkastet, aldri lagt til: det som stod der,
+  // fjernes foerst, saa et gjenaapnet utkast ikke dupliserer kortene.
+  function settListe(c, poster) {
+    var maler = listMaler[c.getAttribute('data-editable-list')];
+    if (!maler || !maler.length) return;
+    [].slice.call(c.querySelectorAll('[data-list-item]')).forEach(function (el) { el.remove(); });
+    poster.forEach(function (post, i) {
+      if (!post || typeof post !== 'object') return;
+      var el = maler[Math.min(i, maler.length - 1)].cloneNode(true);
+      el.classList.toggle('is-hidden-item', !!post._skjult);
+      [].slice.call(el.querySelectorAll('[data-list-field]')).forEach(function (f) {
+        var v = post[f.getAttribute('data-list-field')];
+        if (typeof v === 'string') f.innerHTML = rens(v);
+      });
+      [].slice.call(el.querySelectorAll('[data-list-image-field]')).forEach(function (f) {
+        var k = f.getAttribute('data-list-image-field');
+        if (trygUrl(post[k])) { applyImage(f, post[k]); f.removeAttribute('hidden'); }
+        f.removeAttribute('data-img-url');
+        if (post[k + '@pos']) settPos(f, post[k + '@pos']);
+        if (POS_GYLDIG.test(post[k + '@pos-modal'] || '')) f.setAttribute('data-pos-modal', post[k + '@pos-modal']);
+      });
+      c.appendChild(el);
+    });
+  }
+
+  function gjenopprett(felt) {
+    Object.keys(felt).forEach(function (k) {
+      var v = felt[k];
+      textFields.forEach(function (el) { if (el.getAttribute('data-edit') === k && typeof v === 'string') el.innerHTML = rens(v); });
+      imageFields.forEach(function (el) {
+        var key = el.getAttribute('data-edit-image');
+        if (key === k && trygUrl(v)) { applyImage(el, v); el.removeAttribute('data-img-url'); }
+        if (key + '@pos' === k) settPos(el, v);
+      });
+      listContainers.forEach(function (c) {
+        if (c.getAttribute('data-editable-list') === k && Object.prototype.toString.call(v) === '[object Array]') settListe(c, v);
+      });
+    });
+    refreshFields();
+  }
+
+  function naarTekst(tid) {
+    var d = new Date(tid), idag = new Date();
+    var kl = 'kl. ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    return (d.toDateString() === idag.toDateString() ? 'i dag ' : d.getDate() + '.' + (d.getMonth() + 1) + '. ') + kl;
+  }
+
+  // Etter innlogging med et utkast i fanen: hun velger selv. Fortsett legger
+  // innholdet inn én gang, og Angre gaar tilbake til det publiserte.
+  function tilbyUtkast(lest) {
+    var o = document.createElement('div');
+    o.className = 'adm-modal adm-utkast';
+    o.setAttribute('role', 'dialog');
+    o.setAttribute('aria-modal', 'true');
+    o.setAttribute('aria-labelledby', 'adm-utkast-tittel');
+    o.innerHTML =
+      '<div class="adm-modal__box">' +
+        '<div class="adm-modal__title" id="adm-utkast-tittel">Du har endringer som ikke er publisert</div>' +
+        '<p class="adm-modal__desc"></p>' +
+        '<div class="adm-modal__btns">' +
+          '<button type="button" class="adm__btn adm__btn--primary" data-u="fortsett">Fortsett</button>' +
+          '<button type="button" class="adm__btn" data-u="forkast">Forkast</button>' +
+        '</div>' +
+      '</div>';
+    o.querySelector('.adm-modal__desc').textContent = 'Lagret i denne fanen ' + naarTekst(lest.tid) +
+      ', på siden «' + (document.title || pageKey) + '» (' + location.pathname + '). Vil du fortsette der du slapp?';
+    document.body.appendChild(o);
+    o.querySelector('[data-u="fortsett"]').focus();
+    o.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-u]');
+      if (!b) return;
+      if (b.getAttribute('data-u') === 'forkast') {
+        if (!window.confirm('Slette utkastet? Endringene kan ikke hentes tilbake.')) return;
+        o.remove();
+        u.forkast();
+        klar = true;
+        status.textContent = 'Utkastet er slettet. Siden er som den er publisert.';
+        return;
+      }
+      o.remove();
+      pushUndo();
+      gjenopprett(lest.felt);
+      u.gjenoppta(lest);
+      klar = true;
+      setEditing(true);
+      document.dispatchEvent(new Event('adm:restored')); // listene er bygd paa nytt, som etter Angre
+      status.textContent = '✓ Endringene er hentet tilbake. Angre går tilbake til det publiserte.';
+    });
+  }
+
+  // Forkast: tilbake til slik siden er publisert, og utkastet slettes.
+  function forkast() {
+    if (!window.confirm('Forkaste alle endringer som ikke er publisert? Siden går tilbake til slik den er publisert. Dette kan ikke angres.')) return;
+    endPosMode();
+    hideImgMenu();
+    editRegion().innerHTML = origSnap;
+    refreshFields();
+    undoStack = [];
+    ventendeBilder = [];
+    if (u) u.forkast();
+    applyEditingState();
+    document.dispatchEvent(new Event('adm:restored'));
+    status.textContent = 'Endringene er forkastet. Siden er som den er publisert.';
+  }
+
+  // Begge utloggingene (verktoeylinja og bunnlenken). Ulagret arbeid gir et
+  // spoersmaal foerst, og bekreftet utlogging sletter utkastene i fanen.
+  function loggUt() {
+    sync();
+    if (U ? !U.loggUt() : (antallEndret && !window.confirm('Du har endringer som ikke er publisert. Logger du ut, forsvinner de. Logge ut likevel?'))) {
+      status.textContent = 'Du er fortsatt logget inn. Endringene står.';
+      return;
+    }
+    forlater = true;
+    sessionStorage.removeItem('admin_pin');
+    location.href = location.pathname;
+  }
+
+  // utkast.js spoer bare for felt den holder i minnet. Et nytt bilde i en
+  // liste er tatt ut av utkastet (se utkastVerdi), saa det vernes her.
+  window.addEventListener('beforeunload', function (e) {
+    if (forlater || !bilderIMinnet()) return;
+    e.preventDefault();
+    e.returnValue = '';
+    return '';
+  });
+
+  if (U) {
+    u = U.lag({ side: pageKey, modul: 'direkte', skjema: 1, felt: function (n) { return !!tillatte[n]; }, onStatus: utkastStatus });
+    var lest = u.les();
+    if (lest && lest.felt && Object.keys(lest.felt).length) tilbyUtkast(lest);
+    else {
+      klar = true;
+      if (lest && lest.forkastet) status.textContent = lest.forkastet === 'utloept'
+        ? 'Et utkast eldre enn 8 timer er slettet.' : 'Et gammelt utkast kunne ikke leses og er slettet.';
+    }
+  } else {
+    klar = true;
+    utkastStatus('feil');
+  }
+  if (window.MutationObserver) {
+    new MutationObserver(function (lista) {
+      for (var i = 0; i < lista.length; i++) {
+        var t = lista[i].target;
+        if (t.nodeType !== 1) t = t.parentNode;
+        if (t === editRegion() || (t && t.closest && t.closest('[data-edit], [data-edit-image], [data-editable-list]'))) { sync(); return; }
+      }
+    }).observe(editRegion(), { subtree: true, childList: true, characterData: true, attributes: true });
   }
 
   // -------------------------------------------------------
