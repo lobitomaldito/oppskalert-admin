@@ -132,9 +132,11 @@ mobil. Har siden en egen `/admin`, røres den ikke.
 versjoner av en side og henter dem inn som et utkast (krever `api/historikk.js`
 i prosjektet, se `docs/admin-2/10-historikk.md`). Bildemenyen kan velge et bilde
 som ligger på siden fra før, med eget utsnitt og egen alt-tekst per bruk.
-`/admin` viser siste endringer og besøk der det finnes. Nytt merke
+`/admin` viser siste endringer for hele nettstedet (ett kall, sidenavn fra `<title>`)
+og besøk der det finnes. Nytt merke
 `data-panel-innstilling="kontakt|aapningstider|tjenester|ansatte"` legger
-eksisterende felt i fanen Innstillinger.
+eksisterende felt i fanen Innstillinger. Oppgradering, endepunkter og tilbakeføring:
+`docs/admin-2/14-pilot.md`. Veiledning til kunden: `docs/admin-2/kundeguide.md`.
 
 **v1.14.0:** feilrettingsversjon, ingen endring i prosjektet trengs. Det kunden skriver,
 går ikke lenger tapt ved fanebytte, omlasting eller utløpt innlogging: direkteredigering,
