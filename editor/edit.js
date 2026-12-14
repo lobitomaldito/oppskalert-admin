@@ -65,20 +65,16 @@
     });
   }
 
+  // Alle innganger (tastaturkoden, fem trykk, ?edit og «Logg inn») sender til
+  // det felles innloggingsskjemaet med retur hit (oppdrag 08). prompt() var
+  // liten, uten etikett og uten passordtastatur paa mobil. /admin/logg-inn.html
+  // virker med og uten cleanUrls og ogsaa der prosjektet har egen /admin.
   function promptPin() {
     if (sessionStorage.getItem('admin_pin')) return;
-    var entered = prompt('Admin-PIN:');
-    if (!entered) return;
-    verifyPin(entered).then(function (res) {
-      if (res.ok) {
-        sessionStorage.setItem('admin_pin', entered);
-        // Rett inn i redigering etter innlogging. Kunden (GTI, 22.10.2026)
-        // skjonte ikke at «Rediger» maatte trykkes etter PIN-en.
-        sessionStorage.setItem('adm_rett_i_redigering', '1');
-        location.reload();
-      }
-      else alert(res.error || 'Feil PIN');
-    });
+    var p = new URLSearchParams(location.search);
+    p.delete('edit');
+    var her = location.pathname + (p.toString() ? '?' + p : '') + location.hash;
+    location.href = '/admin/logg-inn.html?til=' + encodeURIComponent(her);
   }
 
   // «Logg inn» i bunnteksten. Lenken lagret tidligere PIN-en usjekket og lastet
@@ -112,6 +108,8 @@
     var filer = [];
     if (!window.oppskalertUtkast) filer.push('/admin/utkast.js');
     if (!window.oppskalertKonflikt) filer.push('/admin/konflikt.js');
+    if (!window.oppskalertForhandsvis) filer.push('/admin/forhandsvis.js');
+    if (!window.oppskalertVeiledning) filer.push('/admin/veiledning.js');
     var igjen = filer.length;
     if (!igjen) return ferdig();
     filer.forEach(function (src) {
@@ -316,16 +314,26 @@
   // --- Toolbar ---
   var bar = document.createElement('div');
   bar.className = 'adm';
+  // Oppdrag 08: tre handlinger i baren (Angre, Forhaandsvis, Publiser) og
+  // resten i Mer. Utenfor redigering er Rediger hovedhandlingen. Knappene
+  // beholder data-act, saa lytteren under og testene treffer dem som foer.
   bar.innerHTML =
     '<span class="adm__tag">✎ Admin</span>' +
-    '<button class="adm__btn" data-act="toggle">Rediger</button>' +
-    '<button class="adm__btn" data-act="undo" hidden title="Angre siste endring (Cmd/Ctrl+Z)">↶ Angre</button>' +
-    '<button class="adm__btn adm__btn--primary" data-act="publish" aria-label="Publiser endringer" hidden>Publiser<span class="adm__lang"> endringer</span></button>' +
-    '<button class="adm__btn" data-act="forkast" hidden>Forkast</button>' +
-    '<a class="adm__btn" data-act="panel" href="/admin/panel" hidden>Kontrollpanel</a>' +
+    '<button type="button" class="adm__btn" data-act="toggle">Rediger</button>' +
+    '<button type="button" class="adm__btn" data-act="undo" hidden title="Angre siste endring (Cmd/Ctrl+Z)">↶ Angre</button>' +
+    '<button type="button" class="adm__btn" data-act="forhandsvis" hidden>Forhåndsvis</button>' +
+    '<button type="button" class="adm__btn adm__btn--primary" data-act="publish" hidden>Publiser endringer</button>' +
+    '<button type="button" class="adm__btn adm__btn--mer" data-act="mer" aria-expanded="false" aria-controls="adm-mer" aria-haspopup="true">Mer</button>' +
+    '<div class="adm__meny" id="adm-mer" hidden>' +
+      '<button type="button" class="adm__valg" data-act="toggle" hidden>Avslutt redigering</button>' +
+      '<button type="button" class="adm__valg" data-act="forkast" hidden>Forkast endringer</button>' +
+      '<a class="adm__valg" data-act="panel" href="/admin/panel" hidden>Kontrollpanel</a>' +
+      '<a class="adm__valg" data-act="oversikt" href="/admin/">Alt du kan redigere</a>' +
+      '<button type="button" class="adm__valg" data-act="veiledning">Vis veiledningen</button>' +
+      '<button type="button" class="adm__valg" data-act="logout">Logg ut</button>' +
+    '</div>' +
     '<span class="adm__utkast" aria-live="polite"></span>' +
-    '<span class="adm__status"></span>' +
-    '<button class="adm__btn adm__btn--ghost" data-act="logout">Logg ut</button>';
+    '<span class="adm__status" aria-live="polite"></span>';
   document.body.appendChild(bar);
 
   // Swap footer "Logg inn" link to "Logg ut" behavior when admin is active
@@ -351,14 +359,23 @@
       if (!p.omtaler || !p.omtaler.length) return;
       return fetch('/api/tilbakemelding', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: currentPin(), handling: 'liste' }) })
         .then(function (r) { return r.json(); }).then(function (j) {
-          if (j.ok && j.omtaler.length) panelBtn.textContent = 'Kontrollpanel (' + j.omtaler.length + ' nye)';
+          if (!j.ok || !j.omtaler.length) return;
+          panelBtn.textContent = 'Kontrollpanel (' + j.omtaler.length + ' nye)';
+          // Valget ligger i Mer, saa tallet vises ogsaa paa selve knappen.
+          var mer = bar.querySelector('[data-act="mer"]');
+          mer.insertAdjacentHTML('beforeend', ' <span class="adm__teller">' + j.omtaler.length + '</span>');
+          mer.setAttribute('aria-label', 'Mer, ' + j.omtaler.length + ' nye omtaler');
         });
     }).catch(function () {});
   })();
 
   var status     = bar.querySelector('.adm__status');
   var publishBtn = bar.querySelector('[data-act="publish"]');
-  var toggleBtn  = bar.querySelector('[data-act="toggle"]');
+  var toggleBtn  = bar.querySelector('.adm__btn[data-act="toggle"]');
+  var avsluttBtn = bar.querySelector('.adm__valg[data-act="toggle"]');
+  var forhBtn    = bar.querySelector('[data-act="forhandsvis"]');
+  var merBtn     = bar.querySelector('[data-act="mer"]');
+  var meny       = bar.querySelector('.adm__meny');
   var undoBtn    = bar.querySelector('[data-act="undo"]');
   var forkastBtn = bar.querySelector('[data-act="forkast"]');
   var utkastEl   = bar.querySelector('.adm__utkast');
@@ -551,9 +568,11 @@
     [].slice.call(document.querySelectorAll('[data-content-src], [data-editable-list][data-panel]')).forEach(function (m) {
       m.classList.toggle('adm-readonly', on);
     });
-    // Paa smal skjerm vises bare foerste ord (edit.css), navnet er det samme.
-    toggleBtn.innerHTML = on ? 'Avslutt<span class="adm__lang"> redigering</span>' : 'Rediger';
-    toggleBtn.setAttribute('aria-label', on ? 'Avslutt redigering' : 'Rediger');
+    // Rediger staar i baren utenfor redigering, Avslutt redigering i Mer under.
+    toggleBtn.hidden = on;
+    avsluttBtn.hidden = !on;
+    forhBtn.hidden = !on;
+    bar.classList.toggle('adm--redigerer', on);
     oppdaterKnapper();
     refreshUndoBtn();
     status.textContent = on ? 'Klikk i teksten eller på et bilde for å bytte …'
@@ -566,6 +585,7 @@
   function setEditing(on) {
     editing = on;
     applyEditingState();
+    if (on) visVeiledning(false);
   }
 
   // -------------------------------------------------------
@@ -1046,11 +1066,55 @@
   bar.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-act]');
     var act = b && b.getAttribute('data-act');
+    if (act === 'mer') { visMeny(meny.hidden); return; }
+    if (b && b.classList.contains('adm__valg')) visMeny(false);
+    if (act === 'forhandsvis') forhandsvis();
+    if (act === 'veiledning') visVeiledning(true);
     if (act === 'toggle')  setEditing(!editing);
     if (act === 'undo')    undo();
     if (act === 'logout')  loggUt();
     if (act === 'forkast') forkast();
     if (act === 'publish') publish();
+  });
+
+  // Forhaandsvisning (oppdrag 09). Avslutt redigering fjerner allerede alle
+  // markeringer, saa den brukes et oeyeblikk: siden kopieres uten dem, og
+  // redigeringen slaas paa igjen. Utkast, bilder i minnet og Angre staar.
+  function forhandsvis() {
+    if (!window.oppskalertForhandsvis) { status.textContent = 'Forhåndsvisningen kunne ikke lastes. Last siden på nytt og prøv igjen.'; return; }
+    var varPaa = editing, gammelStatus = status.textContent;
+    if (varPaa) { sync(); setEditing(false); }
+    var kopi = document.documentElement.cloneNode(true);
+    if (varPaa) setEditing(true);
+    status.textContent = gammelStatus;
+    [].forEach.call(kopi.querySelectorAll('.adm, .adm-modal, .adm-imgmenu, .adm-list__ctrl, .adm-list__add, .adm-gallery-add, .adm-fmt, .okf, .adm-forh, .adm-veil, .adm-ny, .adm-rediger, link[data-admin-css], script[src*="/admin/"]'), function (x) { x.remove(); });
+    [].forEach.call(kopi.querySelectorAll('[contenteditable]'), function (x) { x.removeAttribute('contenteditable'); });
+    [].forEach.call(kopi.querySelectorAll('[class*="adm-"]'), function (x) {
+      [].slice.call(x.classList).forEach(function (c) { if (c.indexOf('adm-') === 0) x.classList.remove(c); });
+    });
+    var h = document.documentElement.scrollHeight - window.innerHeight;
+    window.oppskalertForhandsvis.vis('<!DOCTYPE html>' + kopi.outerHTML, { rull: h > 0 ? window.scrollY / h : 0, fokus: forhBtn });
+  }
+
+  function visVeiledning(tvungen) {
+    if (window.oppskalertVeiledning) window.oppskalertVeiledning.vis(tvungen);
+  }
+
+  // Mer-menyen: aapnes og lukkes med knappen, Escape og klikk utenfor.
+  // Fokus gaar til foerste valg ved aapning og tilbake til Mer ved Escape.
+  function visMeny(paa, fokusTilbake) {
+    meny.hidden = !paa;
+    merBtn.setAttribute('aria-expanded', paa ? 'true' : 'false');
+    if (paa) {
+      var forste = [].filter.call(meny.children, function (x) { return !x.hidden; })[0];
+      if (forste) forste.focus();
+    } else if (fokusTilbake) merBtn.focus();
+  }
+  document.addEventListener('click', function (e) {
+    if (!meny.hidden && !bar.contains(e.target)) visMeny(false);
+  });
+  bar.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !meny.hidden) { e.stopPropagation(); visMeny(false, true); }
   });
 
   // Snapshot the state BEFORE a text field is edited, so "Angre" can revert it.

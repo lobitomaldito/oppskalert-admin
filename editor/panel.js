@@ -355,6 +355,21 @@
     Nyhetsbrev: 'De som har meldt seg på nyhetsbrevet. Last ned lista og legg den inn i tjenesten du sender fra. Ber noen om å bli fjernet, trykker du Fjern.'
   };
 
+  // Mobilmenyen (oppdrag 08). Paa bred skjerm er knappen skjult og menyen
+  // alltid synlig til venstre.
+  var menyknapp = document.getElementById('menyknapp');
+  function visMeny(paa) {
+    if (!menyknapp) return;
+    menyknapp.closest('.meny').classList.toggle('aapen', paa);
+    menyknapp.setAttribute('aria-expanded', paa ? 'true' : 'false');
+  }
+  if (menyknapp) {
+    menyknapp.addEventListener('click', function () { visMeny(menyknapp.getAttribute('aria-expanded') !== 'true'); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && menyknapp.getAttribute('aria-expanded') === 'true') { visMeny(false); menyknapp.focus(); }
+    });
+  }
+
   function tegn() {
     var navn = [];
     if (panel.bestillinger) navn.push('Bestillinger');
@@ -370,7 +385,7 @@
       var antall = tall ? el('span', { class: 'teller', tekst: String(tall) }) : null;
       var prikk = !tall && faneHarUtkast(n) ? el('span', { class: 'fane-utkast', title: 'Ulagrede endringer' }, [el('span', { class: 'sr-only', tekst: 'Ulagrede endringer' })]) : null;
       return el('button', { type: 'button', 'aria-current': n === aktiv ? 'page' : false, onclick: function () {
-        aktiv = n; history.replaceState(null, '', '#' + encodeURIComponent(n)); tegn(); window.scrollTo(0, 0);
+        aktiv = n; history.replaceState(null, '', '#' + encodeURIComponent(n)); visMeny(false); tegn(); window.scrollTo(0, 0);
       } }, [ikon(fanIkon(n)), el('span', { tekst: n }), antall, prikk].filter(Boolean));
     }));
 
@@ -663,6 +678,12 @@
   function tegnFane(f) {
     var boks = el('div');
     if (!f) return boks;
+    // Oppdrag 09: vis hvilke sider endringene i fanen havner paa.
+    var sider = [];
+    f.lister.concat(f.tekster).forEach(function (l) { if (sider.indexOf(l.side) < 0) sider.push(l.side); });
+    if (sider.length) boks.appendChild(el('p', { class: 'vises-paa' }, [el('span', { tekst: 'Vises på: ' })].concat(sider.map(function (s, i) {
+      return el('span', {}, [i ? ', ' : '', el('a', { href: s === 'index' ? '/' : '/' + s, tekst: sidenavn(s) })]);
+    }))));
     f.lister.forEach(function (l) { boks.appendChild(tegnListe(l)); });
     if (f.tekster.length) boks.appendChild(tegnTekster(f));
     return boks;

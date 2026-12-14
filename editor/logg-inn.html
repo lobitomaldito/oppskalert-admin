@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Logg inn | Admin</title>
+<!-- Felles innlogging (oppdrag 08). Serveres som /admin/logg-inn og, naar
+     prosjektet ikke har en egen adminrute, som /admin. Alle stier er
+     absolutte, saa samme fil virker paa begge adresser. Alle innganger paa
+     nettsiden (Logg inn i bunnteksten, «admin» paa tastaturet, fem trykk paa
+     kredittlinja og ?edit) sender hit med ?til=<siden de kom fra>. -->
+<link rel="stylesheet" href="/css/tokens.css">
+<!-- sidens-fonter -->
+<link rel="stylesheet" href="/admin/side.css">
+<style>
+  main{max-width:440px;padding-top:12vh}
+  .tilbake{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:-12px 0 20px -12px;padding:0 12px;border-radius:8px;color:var(--dempet);font-size:15px;text-decoration:none}
+  .tilbake:hover{background:var(--flate);color:var(--blekk)}
+  .valgliste{list-style:none;display:grid;gap:10px;margin-top:8px}
+  .valgliste a,.valgliste button{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:64px;padding:12px 20px;border:1px solid var(--linje);border-radius:10px;background:var(--hvit);color:var(--blekk);font-size:17px;text-align:left;text-decoration:none;cursor:pointer;transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+  .valgliste a:hover,.valgliste button:hover{border-color:color-mix(in srgb,var(--blekk) 30%,transparent);background:var(--flate)}
+  .valgliste small{display:block;margin-top:2px;color:var(--dempet);font-size:15px}
+  .valgliste .hoved{background:var(--a);border-color:transparent;color:var(--a-tekst)}
+  .valgliste .hoved small{color:color-mix(in srgb,var(--a-tekst) 78%,var(--a))}
+  .valgliste .hoved:hover{background:color-mix(in srgb,var(--a) 86%,#fff)}
+  .utlogg{margin-top:28px}
+  @media (max-width:600px){ main{padding-top:40px} h1{font-size:36px} }
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+<script src="/admin/utkast.js"></script>
+<script src="/admin/logg-inn.js"></script>
+</body>
+</html>

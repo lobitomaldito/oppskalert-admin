@@ -394,7 +394,8 @@ function dev() {
       res.writeHead(400); return res.end('Ugyldig adresse');
     }
     if (rel.endsWith('/')) rel += 'index.html';
-    if (!extname(rel)) rel += '.html';
+    // Som Vercel: /admin gir admin.html hvis den finnes, ellers admin/index.html.
+    if (!extname(rel)) rel = existsSync(join(rot, 'dist', rel + '.html')) ? rel + '.html' : rel + '/index.html';
     const fil = join(rot, 'dist', rel);
     // sep, ikke bare "dist": uten den matcher startsWith ogsaa dist-hemmelig
     // og dist.bak, og de ligger utenfor det som skal serveres.

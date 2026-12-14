@@ -36,17 +36,20 @@ test('fallbackene har spesifisitet 0, saa sidens :root vinner selv om edit.css l
 // paa maks to rader og kutte statusteksten med ellipse. Statusen ligger
 // utenfor knapperaden (absolute), saa en lang melding aldri presser fram en
 // tredje rad.
-test('smal skjerm: baren gaar i full bredde og statusteksten kuttes med ellipse', () => {
+// Oppdrag 08: paa smal skjerm bryter baren i rader i stedet for aa kutte
+// knappetekst (T6). Publiser og statusteksten faar hver sin rad.
+test('smal skjerm: baren gaar i full bredde, Publiser og status faar egne rader', () => {
   const media = css.match(/@media\s*\(max-width:\s*600px\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(media, 'mangler @media (max-width: 600px)');
   const regel = (sel) => (media[1].match(new RegExp(`${sel}\\s*\\{([^}]*)\\}`)) || [])[1] || '';
   assert.match(regel('\\.adm'), /left:\s*8px/);
   assert.match(regel('\\.adm'), /right:\s*8px/);
   assert.match(regel('\\.adm'), /transform:\s*none/);
-  assert.doesNotMatch(regel('\\.adm'), /flex-wrap:\s*wrap/);
-  assert.match(regel('\\.adm__status'), /position:\s*absolute/);
-  assert.match(regel('\\.adm__status'), /text-overflow:\s*ellipsis/);
-  assert.match(regel('\\.adm__status'), /white-space:\s*nowrap/);
+  assert.match(regel('\\.adm'), /flex-wrap:\s*wrap/);
+  assert.match(regel('\\.adm__btn--primary'), /flex-basis:\s*100%/);
+  assert.match(regel('\\.adm__status'), /flex-basis:\s*100%/);
+  assert.match(css, /\.adm__status\s*\{[^}]*text-overflow:\s*ellipsis/);
+  assert.match(css, /\.adm__btn\s*\{[^}]*min-height:\s*44px/);
 });
 
 test('ingen tankestrek i fila', () => {

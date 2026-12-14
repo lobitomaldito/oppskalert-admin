@@ -1,6 +1,6 @@
 // Byggesteget: templates/*.html + content/<side>.json -> dist/*.html
 // Besoekende faar ren statisk HTML. Ingen kall paa lesestien, ingen blink.
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, cpSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, cpSync, existsSync, rmSync, copyFileSync } from 'node:fs';
 import { join, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lesPanel, lagPanel, lesNettsted, bakDatoer, DATOSKRIPT } from './panel.mjs';
@@ -320,12 +320,18 @@ export function build(config = {}) {
   }
   const panel = { nettsted: nettsted.navn, ...lagPanel(panelFunn) };
   // Admin-sidene bruker sidens egne fonter (se lesNettsted i panel.mjs).
-  for (const f of ['panel.html', 'samling.html']) {
+  for (const f of ['panel.html', 'samling.html', 'logg-inn.html']) {
     const sti = join(DIST, 'admin', f);
     if (!existsSync(sti)) continue;
     const lenker = nettsted.fonter.map((h) => `<link rel="stylesheet" href="${h.replace(/"/g, '&quot;')}">`).join('\n');
     writeFileSync(sti, readFileSync(sti, 'utf8').replace('<!-- sidens-fonter -->', lenker));
   }
+  // /admin er den felles innloggingen (oppdrag 08), med mindre prosjektet har
+  // sin egen adminrute fra foer. /admin/logg-inn finnes uansett, og det er
+  // den alle innganger paa nettsiden sender til.
+  const egenAdminrute = ['admin.html', join('admin', 'index.html')].some((f) => existsSync(join(TPL, f)))
+    || existsSync(join(STATISK, 'admin', 'index.html'));
+  if (!egenAdminrute) copyFileSync(join(DIST, 'admin', 'logg-inn.html'), join(DIST, 'admin', 'index.html'));
   if (panel.faner.length || panel.omtaler.length || panel.nyhetsbrev || panel.bestillinger) {
     writeFileSync(join(DIST, 'admin', 'panel.json'), JSON.stringify(panel, null, 2));
   }

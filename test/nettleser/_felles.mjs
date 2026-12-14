@@ -67,7 +67,9 @@ export async function aapne({ bredde = 1440, hoyde = 900 } = {}) {
 // ekte innlogging (edit.js sjekker den mot /api/verify-pin ved lasting).
 export async function loggInn(side, url) {
   await side.goto(url);
-  await side.evaluate((pin) => sessionStorage.setItem('admin_pin', pin), PIN);
+  // Veiledningen (oppdrag 09) vises bare foerste gang. Testene som ikke
+  // gjelder den, starter som en som har sett den.
+  await side.evaluate((pin) => { sessionStorage.setItem('admin_pin', pin); localStorage.setItem('oppskalert-veiledning-sett', '1'); }, PIN);
   await side.reload();
 }
 
@@ -93,4 +95,13 @@ export async function malKnapper(side, rot = 'body') {
       .map((b) => ({ tekst: (b.textContent || b.getAttribute('aria-label') || '').trim().slice(0, 24), h: Math.round(b.getBoundingClientRect().height), b: Math.round(b.getBoundingClientRect().width) }));
     return { knapper: k, minsteHoyde: Math.min(...k.map((x) => x.h)), scrollWidth: document.documentElement.scrollWidth, innerWidth: innerWidth };
   }, rot);
+}
+
+// Trykker en knapp i admin-baren. Ligger den i Mer (oppdrag 08), aapnes Mer
+// foerst, slik en bruker gjoer.
+export async function trykk(side, act) {
+  const synlig = side.locator(`.adm [data-act="${act}"]:visible`);
+  if (await synlig.count()) return synlig.first().click();
+  await side.click('.adm [data-act="mer"]');
+  await side.locator(`.adm__meny [data-act="${act}"]:visible`).first().click();
 }

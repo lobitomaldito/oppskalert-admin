@@ -16,64 +16,76 @@
 /* Admin editor UI, only ever shown to a logged-in admin */
 .adm {
   position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
-  z-index: 99999; display: flex; align-items: center; gap: 10px;
-  padding: 8px 8px 8px 16px; border-radius: 100px;
-  background: color-mix(in srgb, var(--adm-flate) 92%, transparent); color: var(--adm-tekst);
+  z-index: 99999; display: flex; align-items: center; gap: 8px;
+  padding: 6px 6px 6px 16px; border-radius: 100px;
+  background: color-mix(in srgb, var(--adm-flate) 94%, transparent); color: var(--adm-tekst);
   font-family: system-ui, -apple-system, sans-serif; font-size: 14px;
   box-shadow: 0 10px 40px rgba(0,0,0,0.35); backdrop-filter: blur(12px);
-  /* Med left:50% faar en fast boks bare halve skjermbredden aa krympe inn i,
-     saa «Logg ut», «↶ Angre» og hinten brakk over to linjer paa en vanlig
-     laptop. max-content lar baren ta bredden den trenger, max-width holder
-     den innenfor skjermen, og det som da ikke faar plass er hinten. */
+  /* max-content lar baren ta bredden den trenger, max-width holder den
+     innenfor skjermen, og det som da ikke faar plass er statusteksten. */
   width: max-content; max-width: calc(100vw - 32px);
 }
-.adm__tag { font-weight: 700; letter-spacing: 0.02em; opacity: 0.9; white-space: nowrap; flex-shrink: 0; }
+/* .adm__btn setter display, og da vinner den over hidden-attributtet. */
+.adm [hidden], .adm-forh [hidden], .adm-veil [hidden] { display: none !important; }
+.adm__tag { font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; flex-shrink: 0; }
+/* T6 (oppdrag 08): alle trykkflater minst 44 x 44 px, ogsaa paa desktop. */
 .adm__btn {
-  white-space: nowrap; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;
   border: 0; cursor: pointer; border-radius: 100px;
-  padding: 8px 16px; font-size: 13px; font-weight: 700;
-  background: color-mix(in srgb, var(--adm-tekst) 14%, transparent); color: var(--adm-tekst); transition: all .2s;
+  padding: 0 18px; font-size: 14px; font-weight: 700; text-decoration: none;
+  background: color-mix(in srgb, var(--adm-tekst) 14%, transparent); color: var(--adm-tekst);
+  transition: background-color .15s ease, color .15s ease, opacity .15s ease;
 }
 .adm__btn:hover { background: color-mix(in srgb, var(--adm-tekst) 24%, transparent); }
+.adm__btn:disabled { opacity: 0.45; cursor: default; }
 .adm__btn--primary { background: var(--adm-aksent); color: var(--adm-paa-aksent, var(--adm-flate)); }
 .adm__btn--primary:hover { background: color-mix(in srgb, var(--adm-aksent) 85%, white); }
 .adm__btn--primary:disabled { opacity: 0.5; cursor: default; }
-.adm__btn--ghost { background: transparent; opacity: 0.7; font-weight: 500; }
+.adm__btn--ghost { background: transparent; font-weight: 500; }
+.adm__btn--mer[aria-expanded="true"] { background: color-mix(in srgb, var(--adm-tekst) 28%, transparent); }
+.adm__teller {
+  min-width: 20px; padding: 0 6px; border-radius: 99px; line-height: 20px; font-size: 12px;
+  background: var(--adm-aksent); color: var(--adm-paa-aksent, var(--adm-flate)); font-variant-numeric: tabular-nums;
+}
 .adm__status {
-  font-size: 13px; opacity: 0.85; min-width: 10px;
+  font-size: 13px; min-width: 10px; padding-right: 8px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.adm__status:empty { display: none; }
 
-/* Smal skjerm. Maalt paa 390x844 uten denne blokken: baren ble 172 px hoy,
-   gikk utenfor skjermkanten og statusteksten brakk i en smal kolonne. Her
-   ligger knappene paa en rad som krymper i stedet for aa bryte, og
-   statusteksten paa sin egen rad under, kuttet med ellipse. Baren blir
-   dermed aldri hoyere enn to rader, heller ikke paa 320 px. */
+/* Mer-menyen aapner seg over baren, hoeyrejustert mot Mer-knappen. */
+.adm__meny {
+  position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 1;
+  display: grid; gap: 2px; min-width: 240px; padding: 6px; border-radius: 16px;
+  background: var(--adm-flate); color: var(--adm-tekst);
+  box-shadow: 0 16px 48px rgba(0,0,0,0.35);
+}
+.adm__meny[hidden] { display: none; }
+.adm__valg {
+  display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 14px;
+  border: 0; border-radius: 10px; background: none; color: inherit;
+  font: inherit; font-size: 15px; text-align: left; text-decoration: none; cursor: pointer;
+}
+.adm__valg:hover { background: color-mix(in srgb, var(--adm-tekst) 12%, transparent); }
+.adm__valg:focus-visible { outline: 2px solid var(--adm-aksent); outline-offset: -2px; }
+.adm__valg[hidden] { display: none; }
+
+/* Smal skjerm: baren ligger i full bredde nederst og bryter i rader i stedet
+   for aa kutte tekst. Publiser faar egen rad i full bredde (contract: én
+   hovedhandling), statusteksten egen rad under. Ingen knappetekst kuttes,
+   heller ikke paa 320 px (T6). */
 @media (max-width: 600px) {
   .adm {
     left: 8px; right: 8px; bottom: 8px; transform: none; width: auto; max-width: none;
-    gap: 6px; padding: 6px 6px 6px 12px; border-radius: 16px;
+    flex-wrap: wrap; gap: 6px; padding: 6px; border-radius: 18px;
   }
-  .adm:has(.adm__status:not(:empty)) { padding-bottom: 28px; }
-  .adm > * { min-width: 0; }
-  .adm__tag, .adm__btn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* Maalt paa 375 px med alle fire knappene synlige: hver knapp manglet 1 px
-     og ble kuttet («Avsl…», «Publi…»). Merket er 58 px og gjoer ingenting,
-     saa det viker allerede her og ikke foerst under 360 px. */
   .adm__tag { display: none; }
-  .adm__btn { padding: 7px 11px; font-size: 12px; flex-shrink: 1; }
-  .adm__btn--ghost { margin-left: auto; }
-  .adm__status {
-    position: absolute; left: 14px; right: 14px; bottom: 8px; font-size: 12px;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-}
-/* Paa 320 px ble alle fire knappetekstene kuttet, ogsaa uten merket. Den
-   gjennomsiktige «Logg ut» trenger ikke sidepolstring for aa se ut som en knapp. */
-@media (max-width: 360px) {
-  .adm { gap: 4px; padding-left: 8px; }
-  .adm__btn { padding: 7px 9px; }
-  .adm__btn--ghost { padding: 7px 4px; }
+  .adm__btn { flex: 1 1 auto; padding: 0 12px; }
+  .adm__btn--mer { flex: 0 0 auto; }
+  .adm__btn--primary { flex-basis: 100%; order: 10; min-height: 48px; font-size: 15px; }
+  .adm__status { flex-basis: 100%; order: 11; padding: 0 8px 4px; font-size: 12px; }
+  .adm__meny { left: 0; right: 0; min-width: 0; }
 }
 
 /* Editable fields get a subtle dashed outline in edit mode */
@@ -319,15 +331,49 @@ body.adm-editing .media-credit { pointer-events: auto; }
    innlogging (Fortsett / Forkast). Paa smal skjerm faar knappene bare foerste
    ord (fullt navn ligger i aria-label), utkaststatusen ligger som et merke
    over baren, og knappene er minst 44 px hoye. */
-.adm__utkast { font-size: 12px; opacity: 0.75; white-space: nowrap; flex-shrink: 0; }
+.adm__utkast { font-size: 12px; opacity: 0.85; white-space: nowrap; flex-shrink: 0; }
 .adm__utkast:empty { display: none; }
 .adm__btn:focus-visible { outline: 2px solid var(--adm-aksent); outline-offset: 2px; }
 .adm-utkast .adm__btn { min-height: 44px; padding: 10px 22px; font-size: 14px; }
 @media (max-width: 600px) {
-  .adm__lang { display: none; }
-  .adm__btn { min-height: 44px; }
   .adm__utkast {
     position: absolute; right: 8px; bottom: calc(100% + 6px); padding: 4px 10px; border-radius: 10px;
     background: color-mix(in srgb, var(--adm-flate) 92%, transparent); opacity: 1;
   }
 }
+
+/* Oppdrag 09: forhaandsvisning. Et lag over hele siden med en ramme som
+   viser en ren kopi. Siden under ligger urørt, men ruller ikke imens. */
+html.adm-forh-aapen, html.adm-forh-aapen body { overflow: hidden; }
+.adm-forh {
+  position: fixed; inset: 0; z-index: 100001; display: flex; flex-direction: column;
+  background: color-mix(in srgb, var(--adm-flate) 96%, black); color: var(--adm-tekst);
+  font-family: system-ui, -apple-system, sans-serif;
+}
+.adm-forh__topp { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; }
+.adm-forh__tekst { flex: 1 1 240px; margin: 0; font-size: 14px; opacity: 0.85; }
+.adm-forh__valg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 100px; background: color-mix(in srgb, var(--adm-tekst) 10%, transparent); }
+.adm-forh__valg .adm__btn { background: transparent; }
+.adm-forh__valg .adm__btn[aria-pressed="true"] { background: var(--adm-tekst); color: var(--adm-flate); }
+.adm-forh__flate { flex: 1; min-height: 0; display: flex; justify-content: center; padding: 0 12px 12px; }
+.adm-forh__ramme { width: 100%; height: 100%; border: 0; border-radius: 12px; background: white; }
+.adm-forh--mobil .adm-forh__ramme { width: 390px; max-width: 100%; }
+@media (max-width: 600px) {
+  .adm-forh__topp { padding: 8px; }
+  .adm-forh__topp .adm__btn--primary { flex: 1 1 100%; }
+  .adm-forh__flate { padding: 0; }
+  .adm-forh__ramme { border-radius: 0; }
+}
+
+/* Oppdrag 09: kort veiledning over baren. */
+.adm-veil {
+  position: fixed; z-index: 100000; left: 50%; bottom: 84px; transform: translateX(-50%);
+  width: min(420px, calc(100vw - 16px)); padding: 18px 18px 14px; border-radius: 18px;
+  background: var(--adm-flate); color: var(--adm-tekst); box-shadow: 0 16px 48px rgba(0,0,0,0.35);
+  font-family: system-ui, -apple-system, sans-serif;
+}
+.adm-veil__steg { margin: 0 0 4px; font-size: 13px; opacity: 0.85; }
+.adm-veil__tittel { margin: 0 0 6px; font: 700 18px/1.3 system-ui, -apple-system, sans-serif; color: inherit; }
+.adm-veil__tekst { margin: 0 0 14px; font-size: 15px; line-height: 1.45; }
+.adm-veil__knapper { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 600px) { .adm-veil { top: 8px; bottom: auto; } }

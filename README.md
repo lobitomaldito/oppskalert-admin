@@ -120,6 +120,13 @@ bestemt farge, setter den `--adm-paa-aksent` selv. `doctor` feiler nå også
 på en redigerbar side uten synlig «Logg inn» (`data-admin-login`) og på
 `--adm-aksent` med under 2:1 kontrast mot `--adm-flate`.
 
+**Ikke utgitt ennå, Admin 2.0 del 08 og 09:** `/admin` er felles innlogging med
+retur til siden du kom fra, og viser alt som kan redigeres. Baren har Angre,
+Forhåndsvis, Publiser og Mer (Avslutt, Forkast, Kontrollpanel, Logg ut). Forhåndsvis
+viser siden med endringene uten adminmarkeringer, på mobil og PC, uten at noe kan
+sendes. En kort veiledning vises første gang. Kontrollpanelet har Meny-knapp på
+mobil. Har siden en egen `/admin`, røres den ikke.
+
 **v1.14.0:** feilrettingsversjon, ingen endring i prosjektet trengs. Det kunden skriver,
 går ikke lenger tapt ved fanebytte, omlasting eller utløpt innlogging: direkteredigering,
 panelet og samlinger lagrer et utkast i fanen (sessionStorage, 8 timer) og tilbyr

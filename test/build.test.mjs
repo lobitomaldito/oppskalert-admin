@@ -108,3 +108,22 @@ test('dist lik en kildemappe kaster, og kilden staar urort', () => {
     assert.ok(existsSync(join(rot, farlig)), `${farlig} skal fortsatt finnes`);
   }
 });
+
+// Oppdrag 08: /admin er felles innlogging, med mindre siden har sin egen
+// adminrute. Da roerer bygget den ikke.
+test('/admin blir innloggingssiden naar siden ikke har egen adminrute', () => {
+  const rot = lagProsjekt();
+  build({ rot });
+  assert.equal(readFileSync(join(rot, 'dist', 'admin', 'index.html'), 'utf8'), readFileSync(join(rot, 'dist', 'admin', 'logg-inn.html'), 'utf8'));
+});
+
+for (const [hvor, fil] of [['templates/admin.html', 'admin.html'], ['static/admin/index.html', 'admin/index.html']]) {
+  test(`egen adminrute i ${hvor} blir staaende`, () => {
+    const rot = lagProsjekt();
+    mkdirSync(join(rot, hvor, '..'), { recursive: true });
+    writeFileSync(join(rot, hvor), '<html><body>Egen admin</body></html>');
+    build({ rot });
+    assert.match(readFileSync(join(rot, 'dist', fil), 'utf8'), /Egen admin/);
+    if (fil === 'admin.html') assert.equal(existsSync(join(rot, 'dist', 'admin', 'index.html')), false);
+  });
+}

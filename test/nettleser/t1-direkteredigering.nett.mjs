@@ -4,7 +4,7 @@
 // ingen panel.json, saa alt her gjelder ogsaa en side uten kontrollpanel.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { malKnapper, startProsjekt, aapne, lukkAlle, loggInn, lagringer, bilde } from './_felles.mjs';
+import { malKnapper, startProsjekt, aapne, lukkAlle, loggInn, lagringer, bilde, trykk } from './_felles.mjs';
 
 let p;
 before(async () => { p = await startProsjekt('a-enkel'); });
@@ -34,7 +34,7 @@ async function lastPaaNytt(side) {
 
 async function redigerA(side) {
   await side.waitForSelector('.adm');
-  await side.click('[data-act="toggle"]');
+  await trykk(side, 'toggle');
   await side.click('h1[data-edit="tittel"]');
   await side.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
   await side.keyboard.type('Ny tittel fra testen');
@@ -50,7 +50,7 @@ test('T1 førbilder: A i redigering, 1440 og 390 px', async (t) => {
     const n = await aapne({ bredde, hoyde: bredde === 390 ? 844 : 900 });
     await loggInn(n.side, p.url + '/');
     await n.side.waitForSelector('.adm');
-    await n.side.click('[data-act="toggle"]');
+    await trykk(n.side, 'toggle');
     await bilde(n.side, `t1-a-redigering-${bredde}`);
     t.diagnostic(`${bredde} px: ${JSON.stringify(await malKnapper(n.side, '.adm'))}`);
     await n.lukk();
@@ -93,7 +93,7 @@ for (const inngang of ['verktøylinjen', 'bunnteksten']) {
     const n = await aapne();
     await loggInn(n.side, p.url + '/');
     await redigerA(n.side);
-    if (inngang === 'verktøylinjen') await n.side.click('[data-act="logout"]');
+    if (inngang === 'verktøylinjen') await trykk(n.side, 'logout');
     else await n.side.click('.footer__admin-link');
     await n.side.waitForLoadState('load');
     assert.ok(n.dialoger.length > 0, `ingen advarsel: Logg ut fra ${inngang} kastet tittel og liste uten å spørre`);
@@ -117,7 +117,7 @@ test('T1: Fortsett, så Angre tilbake til originalen fjerner endret-status, så 
 
   await skrivTittel(n.side, 'Skal forkastes');
   await n.side.waitForFunction(() => /Utkast lagret i denne fanen/.test(document.querySelector('.adm__utkast').textContent));
-  await n.side.click('[data-act="forkast"]');
+  await trykk(n.side, 'forkast');
   assert.match(n.dialoger.at(-1).tekst, /Forkaste alle endringer/);
   assert.equal(await tittel(n.side), ORIGINAL.tittel);
   assert.deepEqual(await utkastNokler(n.side), []);
@@ -144,7 +144,7 @@ test('T1: tekst registreres under skriving, før feltet forlates', async () => {
   const n = await aapne();
   await loggInn(n.side, p.url + '/');
   await n.side.waitForSelector('.adm');
-  await n.side.click('[data-act="toggle"]');
+  await trykk(n.side, 'toggle');
   await skrivTittel(n.side, 'Midt i en setning');
   assert.equal(await n.side.evaluate(() => document.activeElement.getAttribute('data-edit')), 'tittel');
   await n.side.waitForFunction(() => /Utkast lagret i denne fanen/.test(document.querySelector('.adm__utkast').textContent));
@@ -156,7 +156,7 @@ test('T1: gjenåpnet utkast dupliserer ikke listeelementer', async () => {
   const n = await aapne();
   await loggInn(n.side, p.url + '/');
   await n.side.waitForSelector('.adm');
-  await n.side.click('[data-act="toggle"]');
+  await trykk(n.side, 'toggle');
   await n.side.click('.adm-list__add[data-for="tjenester"]');
   await n.side.keyboard.type('Rosinbolle');
   assert.equal((await rekke(n.side)).length, 4);
@@ -173,13 +173,13 @@ test('T1: Angre virker etter forhåndsvisning (Avslutt redigering og Rediger)', 
   const n = await aapne();
   await loggInn(n.side, p.url + '/');
   await n.side.waitForSelector('.adm');
-  await n.side.click('[data-act="toggle"]');
+  await trykk(n.side, 'toggle');
   await skrivTittel(n.side, 'Sett i forhåndsvisning');
-  await n.side.getByRole('button', { name: 'Avslutt redigering' }).click();
+  await trykk(n.side, 'toggle');
   assert.match(await n.side.textContent('.adm__status'), /ikke publisert/);
   assert.equal(await n.side.isVisible('[data-act="publish"]'), true);
   assert.equal(await n.side.getAttribute('h1[data-edit="tittel"]', 'contenteditable'), 'false');
-  await n.side.getByRole('button', { name: 'Rediger' }).click();
+  await trykk(n.side, 'toggle');
   await n.side.click('[data-act="undo"]');
   assert.equal(await tittel(n.side), ORIGINAL.tittel);
   assert.deepEqual(await utkastNokler(n.side), []);
@@ -206,7 +206,7 @@ test('T1: nytt bilde blir i minnet, aldri i utkastet, og et gjenopprettet utkast
   const n = await aapne();
   await loggInn(n.side, p.url + '/');
   await n.side.waitForSelector('.adm');
-  await n.side.click('[data-act="toggle"]');
+  await trykk(n.side, 'toggle');
   await skrivTittel(n.side, 'Tittel med nytt bilde');
   await n.side.click('img[data-edit-image="hero_bilde"]');
   const velger = n.side.waitForEvent('filechooser');
@@ -234,11 +234,11 @@ test('T4: full lagringsplass gir beskjed, arbeidet står og utlogging varsler', 
   });
   await loggInn(n.side, p.url + '/');
   await n.side.waitForSelector('.adm');
-  await n.side.click('[data-act="toggle"]');
+  await trykk(n.side, 'toggle');
   await skrivTittel(n.side, 'Får ikke plass');
   await n.side.waitForFunction(() => /kan ikke lagres i denne fanen/.test(document.querySelector('.adm__utkast').textContent));
   assert.equal(await tittel(n.side), 'Får ikke plass');
-  await n.side.click('[data-act="logout"]');
+  await trykk(n.side, 'logout');
   assert.match(n.dialoger.at(-1).tekst, /ikke er publisert/);
   await n.lukk();
 });
@@ -318,10 +318,10 @@ test('T4: Kontrollpanel-lenken (side med panel.json, B) tar vare på utkastet', 
   try {
     const n = await aapne();
     await loggInn(n.side, b.url + '/');
-    await n.side.waitForSelector('[data-act="panel"]:not([hidden])');
-    await n.side.click('[data-act="toggle"]');
+    await n.side.waitForSelector('[data-act="panel"]:not([hidden])', { state: 'attached' });
+    await trykk(n.side, 'toggle');
     await skrivTittel(n.side, 'Før panelet');
-    await n.side.click('[data-act="panel"]');
+    await trykk(n.side, 'panel');
     await n.side.waitForURL('**/admin/panel');
     await n.side.goBack();
     await n.side.waitForSelector('.adm');

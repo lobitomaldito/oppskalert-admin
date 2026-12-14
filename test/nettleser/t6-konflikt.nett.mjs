@@ -6,7 +6,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { startProsjekt, aapne, lukkAlle, loggInn, bilde } from './_felles.mjs';
+import { startProsjekt, aapne, lukkAlle, loggInn, bilde, trykk } from './_felles.mjs';
 
 const prosjekter = [];
 after(async () => { await lukkAlle(); prosjekter.forEach((p) => p.stopp()); });
@@ -17,7 +17,7 @@ async function direkte(p) {
   const n = await aapne();
   await loggInn(n.side, p.url + '/');
   await n.side.waitForSelector('.adm');
-  await n.side.click('[data-act="toggle"]');
+  await trykk(n.side, 'toggle');
   return n;
 }
 async function skrivTittel(side, tekst) {

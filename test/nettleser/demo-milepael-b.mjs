@@ -4,7 +4,7 @@
 //   1. Cécile-tilfellet: showendring, Ferdig, bytt til Logoer og tilbake
 //   2. NARD-tilfellet: tekst skrevet, siden lastet paa nytt, Fortsett
 // Konflikten vises i test/nettleser/t6-konflikt.nett.mjs (07-*-bildene).
-import { startProsjekt, aapne, lukkAlle, loggInn, bilde } from './_felles.mjs';
+import { startProsjekt, aapne, lukkAlle, loggInn, bilde, trykk } from './_felles.mjs';
 
 const prosjekter = [];
 const sjekk = (ok, tekst) => { console.log((ok ? 'OK: ' : 'FEIL: ') + tekst); if (!ok) process.exitCode = 1; };
@@ -35,7 +35,7 @@ try {
   const m = await aapne();
   await loggInn(m.side, a.url + '/');
   await m.side.waitForSelector('.adm');
-  await m.side.click('[data-act="toggle"]');
+  await trykk(m.side, 'toggle');
   await m.side.click('h1[data-edit="tittel"]');
   await m.side.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
   await m.side.keyboard.type('Ny tekst om NARD-behandling (syntetisk)');

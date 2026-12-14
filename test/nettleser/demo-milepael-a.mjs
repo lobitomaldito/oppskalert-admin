@@ -3,7 +3,7 @@
 // Viser utkastmodulen paa testprosjekt A med syntetisk tekst. Modulen er ikke
 // koblet til edit.js foer kort 04, saa demoen kobler den selv: input i
 // [data-edit] skrives til utkastet, og etter omlasting fylles feltene inn igjen.
-import { startProsjekt, aapne, lukkAlle, loggInn, bilde } from './_felles.mjs';
+import { startProsjekt, aapne, lukkAlle, loggInn, bilde, trykk } from './_felles.mjs';
 
 const TEKST = 'Ny tekst om NARD-behandling (syntetisk)';
 const p = await startProsjekt('a-enkel');
@@ -32,7 +32,7 @@ try {
   await loggInn(n.side, p.url + '/');
   await n.side.waitForSelector('.adm');
   console.log('Utkast ved start:', await kobleTil());
-  await n.side.click('[data-act="toggle"]');
+  await trykk(n.side, 'toggle');
   await n.side.click('h1[data-edit="tittel"]');
   await n.side.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
   await n.side.keyboard.type(TEKST);
