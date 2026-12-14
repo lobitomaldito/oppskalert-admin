@@ -269,7 +269,49 @@
   // klienten faa en setning, ikke en SyntaxError.
   // Uten svar innen ventetid avbrytes kallet ({ tid: true }). Serveren kan
   // likevel ha lagret, saa et nytt innlegg sjekkes foer neste forsoek (lagre).
+  // Revisjon og konflikt (oppdrag 07). Lesingen gir revisjonen til
+  // samlingsfila. Hver skriving sender den med og venter til forrige skriving
+  // er ferdig. Har noen andre endret det samme innlegget siden, svarer
+  // serveren 409, og kunden velger hvilken versjon som skal staa.
+  var samRev = null, ko = Promise.resolve();
+  function samFil() { return 'content/samlinger/' + navn + '.json'; }
+  function husk(res) {
+    var j = res && res.j;
+    if (j && j.revisjon) samRev = j.revisjon;
+    if (j && j.revisjoner && j.revisjoner[samFil()]) samRev = j.revisjoner[samFil()];
+    return res;
+  }
   function send(url, kropp) {
+    var sm = kropp && kropp.samling;
+    if (!sm || sm.handling === 'les') return sendRaa(url, kropp).then(husk);
+    var jobb = ko.then(function () { return skriv(url, kropp); });
+    ko = jobb.then(null, function () {});
+    return jobb;
+  }
+  function skriv(url, kropp) {
+    if (samRev) { kropp.revisjoner = {}; kropp.revisjoner[samFil()] = samRev; }
+    return sendRaa(url, kropp).then(husk).then(function (res) {
+      if (res.status !== 409 || !res.j.konflikter || !window.oppskalertKonflikt) return res;
+      var sm = kropp.samling, slug = (sm.innlegg && sm.innlegg.slug) || sm.slug;
+      var mine = {}; mine[samFil()] = {};
+      mine[samFil()][slug] = sm.handling === 'slett' ? null : sm.innlegg || finn(slug);
+      return window.oppskalertKonflikt.vis({
+        konflikter: res.j.konflikter, mine: mine,
+        navn: function (f, n) { var p = finn(n); return 'Innlegget «' + (p ? tittelAv(p) : n) + '»'; }
+      }).then(function (valg) {
+        if (!valg) return { ok: false, status: 409, j: { error: 'Noen andre har endret innlegget i mellomtiden.' } };
+        if ((valg[samFil()] || {})[slug] === 'deres') {
+          var naa = null;
+          res.j.konflikter.forEach(function (k) { if (k.naa && k.naa[slug] !== undefined) naa = k.naa[slug]; });
+          if (naa) erstatt(naa); else innlegg = innlegg.filter(function (i) { return i && i.slug !== slug; });
+          return { ok: false, status: 409, j: { error: 'Du beholdt versjonen som allerede er publisert.' } };
+        }
+        return skriv(url, kropp);
+      });
+    });
+  }
+
+  function sendRaa(url, kropp) {
     var styr = window.AbortController ? new AbortController() : null;
     var tid = false;
     var klokke = styr ? setTimeout(function () { tid = true; styr.abort(); }, window.oppskalertSamling.ventetid) : null;
@@ -1109,7 +1151,7 @@
         flyttet.avslutt();
       }
       erstatt(utkast);
-      visFerdig(utkast, res.j.rebuildMs, eksisterende ? 'endret' : 'ny');
+      visFerdig(utkast, res.j.rebuildMs, eksisterende ? 'endret' : 'ny', res.j.revisjoner);
     });
   }
 
@@ -1121,14 +1163,14 @@
       if (res.status === 401) return utlogget('PIN-koden ble ikke godtatt. Logg inn på nytt.');
       if (!res.ok) { knapp.disabled = false; melding('✗ ' + (res.j.error || 'Fikk ikke slettet.'), 'feil'); return; }
       innlegg = innlegg.filter(function (i) { return i && i.slug !== p.slug; });
-      visFerdig(p, res.j.rebuildMs, 'slettet');
+      visFerdig(p, res.j.rebuildMs, 'slettet', res.j.revisjoner);
     });
   }
 
   // -------------------------------------------------------
   //  FERDIG
   // -------------------------------------------------------
-  function visFerdig(p, ms, hva) {
+  function visFerdig(p, ms, hva, revisjoner) {
     var sek = Math.round((ms || 50000) / 1000);
     var tekst = el('p', {});
     var oppdater = function () {
@@ -1147,10 +1189,21 @@
     if (hva === 'ny') knapper.push(el('button', { klasse: 'knapp', type: 'button', tekst: '+ ' + spec.ny, paa: { click: ferdig(function () { visSkjema(null); }) } }));
     knapper.push(el('button', { klasse: 'knapp', type: 'button', tekst: 'Tilbake til listen', paa: { click: ferdig(function () { visListe(); }) } }));
 
-    var overskrift = hva === 'slettet' ? '✓ «' + tittelAv(p) + '» er slettet'
+    // «Publisert» foerst naar den bygde siden har den nye versjonen
+    // (/admin/revisjoner.json). Til da: sendt, med anslaget.
+    var overskrift = hva === 'slettet' ? 'Sletting av «' + tittelAv(p) + '» er sendt'
       : p._kladd ? '✓ Lagret, men skjult fra nettsiden'
-      : '✓ Publisert';
-    vis([el('div', { klasse: 'ferdig' }, [el('h1', { tekst: overskrift }), tekst, el('div', { klasse: 'knapper' }, knapper)])]);
+      : 'Sendt til publisering';
+    var h1 = el('h1', { tekst: overskrift });
+    vis([el('div', { klasse: 'ferdig' }, [h1, tekst, el('div', { klasse: 'knapper' }, knapper)])]);
+    if (revisjoner && window.oppskalertKonflikt) {
+      window.oppskalertKonflikt.ventPaaLevering(revisjoner, { maks: Math.max(60000, (ms || 50000) * 3), hvert: Math.min(5000, Math.max(300, (ms || 50000) / 10)) }).then(function (ok) {
+        if (!ok || !h1.isConnected) return;
+        clearInterval(tikk);
+        h1.textContent = hva === 'slettet' ? '✓ «' + tittelAv(p) + '» er slettet' : p._kladd ? '✓ Lagret, men skjult fra nettsiden' : '✓ Publisert';
+        tekst.textContent = 'Endringen er ute på nettsiden.';
+      });
+    }
   }
 
   // Et nytt bilde finnes bare i minnet. Nettleseren spoer foer siden lukkes

@@ -56,19 +56,37 @@
       return t.length > 280 ? t.slice(0, 280) + ' …' : (t || '(tomt)');
     }
     if (Object.prototype.toString.call(v) === '[object Array]') {
-      var navn = [];
-      for (var i = 0; i < v.length && navn.length < 4; i++) {
-        var p = v[i];
-        if (p && typeof p === 'object') {
-          for (var k in p) {
-            if (Object.prototype.hasOwnProperty.call(p, k) && typeof p[k] === 'string' && p[k]) { navn.push(vis(p[k])); break; }
-          }
-        } else if (p !== null && p !== undefined) navn.push(String(p));
-      }
-      return v.length + (v.length === 1 ? ' element' : ' elementer') + (navn.length ? ': ' + navn.join(', ') + (v.length > navn.length ? ' …' : '') : '');
+      return v.length + (v.length === 1 ? ' element' : ' elementer') + (v.length ? ': ' + v.slice(0, 3).map(post).join('; ') + (v.length > 3 ? ' …' : '') : '');
     }
     if (typeof v === 'object') return vis(v.tittel || v.navn || v.slug || JSON.stringify(v));
     return String(v);
+  }
+
+  // Et listeelement som tekst: feltene etter hverandre, uten HTML.
+  function post(p) {
+    if (!p || typeof p !== 'object') return vis(p);
+    var deler = [];
+    for (var k in p) {
+      if (Object.prototype.hasOwnProperty.call(p, k) && k.indexOf('@') === -1 && typeof p[k] === 'string' && p[k] && !/^\/?[\w\/.-]+\.(png|jpe?g|webp|gif|svg)$/i.test(p[k])) deler.push(vis(p[k]));
+    }
+    var t = deler.join(' · ');
+    return t.length > 160 ? t.slice(0, 160) + ' …' : (t || '(tomt)');
+  }
+
+  // For to lister: elementene i a som ikke finnes likt i b. Det er de kunden
+  // maa se for aa velge; resten er likt i begge versjonene.
+  function ulike(a, b) {
+    var i, finnes = {}, ut = [];
+    for (i = 0; i < b.length; i++) finnes[JSON.stringify(b[i])] = 1;
+    for (i = 0; i < a.length; i++) if (!finnes[JSON.stringify(a[i])]) ut.push(post(a[i]));
+    return ut;
+  }
+  function beskriv(v, annen) {
+    if (Object.prototype.toString.call(v) === '[object Array]' && Object.prototype.toString.call(annen) === '[object Array]') {
+      var u = ulike(v, annen);
+      return v.length + (v.length === 1 ? ' element' : ' elementer') + (u.length ? '. Bare her: ' + u.slice(0, 3).join('; ') + (u.length > 3 ? ' …' : '') : '. Samme elementer, annen rekkefølge.');
+    }
+    return vis(v);
   }
 
   function knapp(tekst, hoved) {
@@ -112,7 +130,8 @@
           lg.textContent = navnFor(k.fil, n);
           fs.appendChild(lg);
           var navn = 'okf-' + (nr++);
-          var par = [['mine', 'Min versjon', (mine[k.fil] || {})[n]], ['deres', 'Publisert nå', (k.naa || {})[n]]];
+          var minV = (mine[k.fil] || {})[n], deresV = (k.naa || {})[n];
+          var par = [['mine', 'Min versjon', beskriv(minV, deresV)], ['deres', 'Publisert nå', beskriv(deresV, minV)]];
           for (var q = 0; q < par.length; q++) {
             var l = doc.createElement('label');
             var r = doc.createElement('input');
@@ -127,7 +146,7 @@
             b.textContent = par[q][1];
             var vv = doc.createElement('span');
             vv.className = 'okf__verdi';
-            vv.textContent = vis(par[q][2]);
+            vv.textContent = par[q][2];
             tx.appendChild(b);
             tx.appendChild(vv);
             l.appendChild(r);
