@@ -106,12 +106,20 @@
   // Utkastmodulen (editor/utkast.js) hentes foerst her, etter at PIN-en er
   // verifisert, saa en besoekende aldri laster den. Feiler hentingen, bygges
   // editoren likevel, bare uten utkast i fanen (se utkastStatus).
+  // konflikt.js (oppdrag 07) hentes paa samme maate: dialogen ved 409 og
+  // sjekken av at siden er bygget med riktig versjon.
   function lastUtkast(ferdig) {
-    if (window.oppskalertUtkast) return ferdig();
-    var s = document.createElement('script'), kalt = false;
-    s.src = '/admin/utkast.js';
-    s.onload = s.onerror = function () { if (!kalt) { kalt = true; ferdig(); } };
-    document.head.appendChild(s);
+    var filer = [];
+    if (!window.oppskalertUtkast) filer.push('/admin/utkast.js');
+    if (!window.oppskalertKonflikt) filer.push('/admin/konflikt.js');
+    var igjen = filer.length;
+    if (!igjen) return ferdig();
+    filer.forEach(function (src) {
+      var s = document.createElement('script'), kalt = false;
+      s.src = src;
+      s.onload = s.onerror = function () { if (!kalt) { kalt = true; if (--igjen === 0) ferdig(); } };
+      document.head.appendChild(s);
+    });
   }
 
   function initEditor(pin) {
@@ -1186,8 +1194,32 @@
       (u && u.status() !== 'feil' ? ' og i utkastet i denne fanen.' : '. Ikke last siden på nytt før du har publisert.');
   }
 
-  function publish() {
+  // Revisjonen (oppdrag 07) for innholdet denne siden ble bygget fra, lest
+  // fra /admin/revisjoner.json. Et gjenopprettet utkast bygger paa sin egen.
+  // Publiser sender den med, saa serveren avviser en endring som ville
+  // overskrevet det noen andre har publisert etter at siden ble bygget.
+  var FIL = 'content/' + pageKey + '.json', grunnRev = null, grunnFraUtkast = false;
+  fetch('/admin/revisjoner.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    if (grunnFraUtkast || !j || !j[FIL]) return;
+    grunnRev = j[FIL];
+    if (u) u.settGrunn(grunnRev);
+  }, function () {});
+  function settRev(r) { if (!r) return; grunnRev = r; grunnFraUtkast = false; if (u) u.settGrunn(r); }
+  function feltNavn(fil, k) {
+    var el = null;
+    try { el = document.querySelector('[data-editable-list="' + k + '"]'); } catch (e) {}
+    return (el ? 'Liste: ' : 'Felt: ') + k;
+  }
+
+  function publish(utelat) {
+    if (!utelat || utelat.target) utelat = null; // klikkhendelsen er ingen liste over felt
     var edits = samle();
+    // Bare feltene som er endret, sendes. Et urort felt skal aldri skrive en
+    // gammel verdi over noe andre har publisert siden siden ble bygget.
+    var endret = {};
+    for (var ek in edits) {
+      if (har(edits, ek) && !(utelat && utelat[ek]) && JSON.stringify(edits[ek]) !== JSON.stringify(original[ek])) endret[ek] = edits[ek];
+    }
 
     // Angre erstatter innerHTML i redigeringsomraadet, saa et bilde klienten har
     // angret finnes ikke lenger som data-img-url i DOM-en. Uten denne filtreringen
@@ -1221,8 +1253,9 @@
       body: JSON.stringify({
         page: pageKey,
         pin: currentPin(),
-        edits: edits,
-        bilder: ventendeBilder
+        edits: endret,
+        bilder: ventendeBilder,
+        revisjoner: grunnRev ? (function () { var r = {}; r[FIL] = grunnRev; return r; })() : undefined
       })
     })
       // Leser som tekst foerst, samme grep som verifyPin. Svarer Vercel med en
@@ -1242,6 +1275,7 @@
       })
       .then(function (res) {
         clearTimeout(vakt);
+        if (res.j && res.j.revisjoner && res.j.revisjoner[FIL]) settRev(res.j.revisjoner[FIL]);
         if (res.ok && res.j.ok) {
           ventendeBilder = [];
           // Det publiserte er nytt grunnlag. Endret hun noe mens lagringen
@@ -1250,7 +1284,39 @@
           origSnap = captureState();
           if (u) u.bekreft(sendt);
           sync();
-          showPublishModal(Math.round((res.j.rebuildMs || 50000) / 1000));
+          showPublishModal(Math.round((res.j.rebuildMs || 50000) / 1000), res.j.revisjoner);
+          return;
+        }
+        // 409: noen andre har publisert det samme feltet etter at denne siden
+        // ble bygget. Ingenting er lagret. Kunden velger felt for felt, og
+        // valget sendes paa nytt med den nye revisjonen.
+        if (res.status === 409 && res.j.konflikter && window.oppskalertKonflikt) {
+          var mine = {}; mine[FIL] = endret;
+          status.textContent = 'Noen andre har publisert i mellomtiden. Velg hva som skal stå.';
+          window.oppskalertKonflikt.vis({ konflikter: res.j.konflikter, mine: mine, navn: feltNavn }).then(function (valg) {
+            if (!valg) {
+              publishBtn.disabled = false;
+              status.textContent = '✗ Ingenting er publisert.' + trygtVidere();
+              return;
+            }
+            var deres = {}, antall = 0;
+            res.j.konflikter.forEach(function (k) {
+              k.nokler.forEach(function (n) { if ((valg[k.fil] || {})[n] === 'deres') { deres[n] = 1; antall++; } });
+            });
+            for (var n in utelat || {}) deres[n] = 1;
+            var igjen = 0;
+            for (var n2 in endret) if (!deres[n2]) igjen++;
+            if (!igjen && !ventendeBilder.length) {
+              // Alt kunden endret, ble erstattet av det publiserte. Siden
+              // lastes paa nytt, saa den viser det som faktisk er ute.
+              if (u) for (var n3 in deres) u.fjernFelt(n3);
+              forlater = true;
+              status.textContent = 'Du beholdt versjonen som allerede er ute. Laster siden på nytt …';
+              location.reload();
+              return;
+            }
+            publish(deres);
+          });
           return;
         }
         publishBtn.disabled = false;
@@ -1304,14 +1370,14 @@
   // -------------------------------------------------------
   //  PUBLISH MODAL
   // -------------------------------------------------------
-  function showPublishModal(secs) {
+  function showPublishModal(secs, revisjoner) {
     var overlay = document.createElement('div');
     overlay.className = 'adm-modal';
     overlay.innerHTML =
       '<div class="adm-modal__box">' +
         '<div class="adm-modal__icon">✓</div>' +
-        '<div class="adm-modal__title">Lagret og publisert</div>' +
-        '<div class="adm-modal__desc">Vercel bygger om siden nå.<br>Tar vanligvis 30–60 sekunder.</div>' +
+        '<div class="adm-modal__title">Sendt til publisering</div>' +
+        '<div class="adm-modal__desc">Siden bygges om nå. Vi sier fra når den nye versjonen er ute.</div>' +
         '<div class="adm-modal__timer">Laster inn på nytt om <strong class="adm-modal__count">' + secs + '</strong> sek …</div>' +
         '<div class="adm-modal__bar"><div class="adm-modal__fill"></div></div>' +
         '<div class="adm-modal__btns">' +
@@ -1336,6 +1402,18 @@
       if (remaining <= 0) { clearInterval(ticker); location.reload(); }
     }, 1000);
 
+    // «Publisert» foerst naar den bygde siden har den nye revisjonen.
+    if (revisjoner && window.oppskalertKonflikt) {
+      window.oppskalertKonflikt.ventPaaLevering(revisjoner, { maks: Math.max(60000, secs * 3000), hvert: Math.min(5000, Math.max(300, secs * 100)) }).then(function (ok) {
+        if (!ok || !overlay.isConnected) return;
+        clearInterval(ticker);
+        overlay.querySelector('.adm-modal__title').textContent = 'Publisert';
+        overlay.querySelector('.adm-modal__desc').textContent = 'Den nye versjonen er ute på siden.';
+        overlay.querySelector('.adm-modal__timer').textContent = 'Laster inn på nytt …';
+        setTimeout(function () { location.reload(); }, 800);
+      });
+    }
+
     overlay.querySelector('.adm-modal__now').addEventListener('click', function () {
       clearInterval(ticker); location.reload();
     });
@@ -1343,7 +1421,7 @@
       clearInterval(ticker);
       overlay.remove();
       publishBtn.disabled = false;
-      status.textContent = '✓ Publisert. Last inn siden manuelt for å se endringene.';
+      status.textContent = 'Sendt til publisering. Last inn siden om litt for å se endringene.';
     });
   }
 
@@ -1537,6 +1615,8 @@
       pushUndo();
       gjenopprett(lest.felt);
       u.gjenoppta(lest);
+      // Utkastet bygger paa revisjonen siden hadde da det ble skrevet.
+      if (lest.grunn) { grunnRev = lest.grunn; grunnFraUtkast = true; }
       klar = true;
       setEditing(true);
       document.dispatchEvent(new Event('adm:restored')); // listene er bygd paa nytt, som etter Angre
