@@ -116,3 +116,10 @@
   .ferdig .knapper{display:grid;gap:12px}
   @media(max-width:520px){h1{font-size:34px}.rad:not(.rad--uten-bilde){grid-template-columns:64px 1fr;gap:14px}.rad img,.rad .tom{width:64px;height:64px}}
   @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+  /* 05: utkast i kontrollpanelet */
+  .utkastvalg{padding:24px 28px}
+  .utkastvalg ul{display:grid;gap:6px;margin:14px 0 0 1.2em}
+  .utkastvalg .knapper{gap:10px;margin-top:20px}
+  .utkaststatus{margin:0 0 10px;font-size:15px;color:var(--dempet)}
+  .fane-utkast{flex:none;width:8px;height:8px;margin-left:auto;border-radius:50%;background:var(--lys)}
