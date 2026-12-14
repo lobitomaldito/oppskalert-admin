@@ -7,12 +7,12 @@ import { readFileSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import vm from 'node:vm';
-import historikk from '../api/historikk.js';
+import historikk, { siderFraMelding } from '../api/historikk.js';
 import save from '../api/save.js';
 import { nullstill } from '../api/_rateLimit.mjs';
 import { flett, gyldigFjern, konfliktSide, medFjern } from '../api/_revisjon.mjs';
 import { build } from '../build/index.mjs';
-import { devHistorikk } from '../bin/_historikk.mjs';
+import { devHistorikk, OPPSTART } from '../bin/_historikk.mjs';
 import { falskGit } from './_falsk-git.mjs';
 
 const IDX = 'content/index.json';
@@ -223,4 +223,49 @@ test('bygget skriver /admin/standard.json med malens tekst og bildesti, før inn
   assert.deepEqual(JSON.parse(readFileSync(join(rot, 'dist', 'admin', 'standard.json'), 'utf8')), {
     'content/index.json': { tittel: 'Malens <em>tittel</em>', hero: '/a.jpg' }
   });
+});
+
+test('historikk alle: siste endringer for hele nettstedet i ett kall, med sidene fra admin-meldingen', async () => {
+  const g = git({ [IDX]: { tittel: 'A' }, [OM]: { tittel: 'Om' }, 'templates/index.html': '<h1>x</h1>' });
+  g.skriv({ [IDX]: { tittel: 'B' }, [OM]: { tittel: 'Om 2' } }, 'Innhold: index, om og 1 bilde(r) (admin)');
+  g.skriv({ 'templates/index.html': '<h1>y</h1>' }, 'Mal: ny overskrift');
+  g.skriv({ [SAM]: [] }, 'aktuelt: ny post-1 (admin)');
+  const foer = g.kall.length;
+  const r = await kall(historikk, { alle: true });
+  assert.equal(r.kode, 200);
+  assert.equal(g.kall.length - foer, 1, 'ett kall mot GitHub');
+  assert.deepEqual(r.kropp.endringer.map((e) => [e.sider, e.melding]), [
+    [null, 'aktuelt: ny post-1 (admin)'],
+    [['index', 'om'], 'Innhold: index, om og 1 bilde(r) (admin)'],
+    [null, 'Foerste versjon']
+  ], 'malendringen er ingen innholdsendring, den første commiten la til innholdet');
+  // alle sammen med side eller versjon er ugyldig, som et vanlig sidenavn ville vært.
+  assert.equal((await kall(historikk, { alle: true, side: '../x' })).kode, 400);
+  assert.equal((await kall(historikk, { pin: 'feil', alle: true })).kode, 401);
+});
+
+test('siderFraMelding: bare trygge sidenavn fra admin-meldingen', () => {
+  assert.deepEqual(siderFraMelding('Innhold: index (admin)'), ['index']);
+  assert.deepEqual(siderFraMelding('Innhold: en-about-us, kontakt og 2 bilde(r) (admin)'), ['en-about-us', 'kontakt']);
+  assert.deepEqual(siderFraMelding('Innhold: ../hemmelig, om (admin)'), ['om']);
+  assert.equal(siderFraMelding('Byline: ny bredde'), null);
+});
+
+test('dev-serverens historikk alle: oppstarten teller ikke, lagringer gjør', () => {
+  const h = devHistorikk();
+  h.noter(IDX, '{}', OPPSTART);
+  h.noter(OM, '{}', OPPSTART);
+  assert.deepEqual(h.alle().kropp.endringer, []);
+  h.noter(OM, '{"a":1}', 'Innhold: om (admin)');
+  assert.deepEqual(h.alle().kropp.endringer.map((e) => e.sider), [['om']]);
+});
+
+test('bygget skriver /admin/sider.json med lesbare sidetitler', () => {
+  const rot = mkdtempSync(join(tmpdir(), 'adm12-'));
+  mkdirSync(join(rot, 'templates')); mkdirSync(join(rot, 'content'));
+  writeFileSync(join(rot, 'templates', 'index.html'), '<html><head><title>Firma | Forsiden</title></head><body></body></html>');
+  writeFileSync(join(rot, 'templates', 'om-oss.html'), '<html><head><title>Om oss: Navn | Firma</title></head><body></body></html>');
+  writeFileSync(join(rot, 'templates', 'uten.html'), '<html><body></body></html>');
+  build({ rot });
+  assert.deepEqual(JSON.parse(readFileSync(join(rot, 'dist', 'admin', 'sider.json'), 'utf8')), { index: 'Firma', 'om-oss': 'Om oss: Navn', uten: 'uten' });
 });

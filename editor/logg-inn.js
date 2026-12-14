@@ -146,8 +146,6 @@
     });
   }
 
-  var MAKS_SIDER = 6;
-  function sideNavn(s) { return s === 'index' ? 'Forsiden' : '/' + s; }
   function datoTekst(iso) {
     var d = new Date(iso);
     if (isNaN(d.getTime())) return 'Ukjent tidspunkt';
@@ -155,6 +153,7 @@
   }
 
   // Siste endringer: historikken for hver side bygget kjenner (felt.json).
+  // Ett kall for hele nettstedet ({ alle: true }), og sidetitlene fra bygget.
   function visEndringer(boks, hent) {
     var tittel = el('h2', { id: 'endringer-tittel', tekst: 'Siste endringer' });
     var sett = function () { boks.replaceChildren.apply(boks, [].slice.call(arguments).filter(Boolean)); };
@@ -164,24 +163,21 @@
     };
     var last = function () {
       tilstand('Henter siste endringer …');
-      hent('/admin/felt.json').then(function (felt) {
-        var sider = Object.keys(felt || {}).map(function (f) { var m = /^content\/([a-z0-9_-]+)\.json$/i.exec(f); return m && m[1]; }).filter(Boolean).slice(0, MAKS_SIDER);
-        if (!sider.length) return tilstand('Ingen sider med innhold som kan endres.');
-        return Promise.all(sider.map(function (side) { return post('/api/historikk', { pin: lesPin(), side: side }).then(function (r) { r.side = side; return r; }); }))
-          .then(function (svar) {
-            var ok = svar.filter(function (r) { return r.ok; });
-            if (!ok.length) {
-              var ikkeKoblet = svar.every(function (r) { return r.status === 404 || r.status === 405 || (r.status === 500 && /GITHUB/.test(r.error || '')); });
-              return ikkeKoblet ? tilstand('Historikken er ikke koblet til på denne nettsiden ennå.') : tilstand('Fikk ikke hentet siste endringer.', true, last);
-            }
-            var rader = [];
-            ok.forEach(function (r) { (r.versjoner || []).forEach(function (v) { rader.push({ side: r.side, dato: v.dato }); }); });
-            rader.sort(function (a, b) { return String(b.dato).localeCompare(String(a.dato)); });
-            if (!rader.length) return tilstand('Ingen endringer er publisert ennå.');
-            sett(tittel, el('ul', { class: 'endringsliste' }, rader.slice(0, 5).map(function (r) {
-              return el('li', {}, [el('a', { href: r.side === 'index' ? '/' : '/' + r.side, tekst: sideNavn(r.side) }), el('span', { tekst: datoTekst(r.dato) })]);
-            })), ok.length < svar.length ? el('p', { class: 'melding', tekst: 'Noen sider kunne ikke hentes. Listen kan være ufullstendig.' }) : null);
-          });
+      Promise.all([post('/api/historikk', { pin: lesPin(), alle: true }), hent('/admin/sider.json')]).then(function (svar) {
+        var r = svar[0], titler = svar[1] || {};
+        if (!r.ok) {
+          var ikkeKoblet = r.status === 404 || r.status === 405 || (r.status === 500 && /GITHUB/.test(r.error || ''));
+          return ikkeKoblet ? tilstand('Historikken er ikke koblet til på denne nettsiden ennå.') : tilstand('Fikk ikke hentet siste endringer.', true, last);
+        }
+        var rader = (r.endringer || []).slice(0, 5);
+        if (!rader.length) return tilstand('Ingen endringer er publisert ennå.');
+        var navn = function (s) { return s === 'index' ? 'Forsiden' : titler[s] || '/' + s; };
+        sett(tittel, el('ul', { class: 'endringsliste' }, rader.map(function (x) {
+          var sider = x.sider && x.sider.length ? x.sider : null;
+          var tekst = sider ? sider.map(navn).join(', ') : String(x.melding || 'Endring').replace(/ \(admin\)$/, '');
+          var lenke = sider ? el('a', { href: sider[0] === 'index' ? '/' : '/' + sider[0], tekst: tekst }) : el('span', { class: 'endringsliste__tekst', tekst: tekst });
+          return el('li', {}, [lenke, el('span', { tekst: datoTekst(x.dato) })]);
+        })));
       });
     };
     last();

@@ -17,9 +17,17 @@ before(async () => {
       .replace('data-edit="nyhetsbrev_etikett"', 'data-edit="nyhetsbrev_etikett" data-panel-innstilling="aapningstider"'));
   } });
   c = await startProsjekt('c-samling');
+  // Én publisering hver, slik at «Siste endringer» har noe å vise. Oppstarten
+  // av dev-serveren teller ikke som en endring.
+  await lagre(a, 'index', { tittel: 'Ny tittel (syntetisk)' });
+  await lagre(b, 'en', { tittel: 'New title (synthetic)' });
 });
 after(async () => { await lukkAlle(); a.stopp(); b.stopp(); c.stopp(); });
 
+async function lagre(p, page, edits) {
+  const r = await fetch(p.url + '/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: PIN, page, edits }) });
+  assert.equal(r.status, 200);
+}
 async function inn(side, url) {
   await side.goto(url + '/admin');
   await side.fill('#pin', PIN);
@@ -49,6 +57,9 @@ test('T10: modulrik side viser kontrollpanel og innstillinger fra merkene, og in
   assert.match(await n.side.textContent('.valgliste a[href="/admin/panel#Innstillinger"] small'), /Kontakt/);
   await n.side.waitForSelector('.endringsliste li');
   assert.doesNotMatch(await n.side.textContent('.endringer'), /null|undefined/);
+  // Sidens tittel fra bygget, ikke adressen.
+  assert.equal(await n.side.textContent('.endringsliste li a'), 'Test comedian Kari Prøve');
+  assert.equal(await n.side.getAttribute('.endringsliste li a', 'href'), '/en');
   await bilde(n.side, '12-start-modulrik-390');
   await n.side.click('.valgliste a[href="/admin/panel#Innstillinger"]');
   await n.side.waitForSelector('h1:text("Innstillinger")');
@@ -77,7 +88,9 @@ test('T10: ventende, tom, utilgjengelig og feil per modul, uten at resten stoppe
   await n.side.waitForSelector('.valgliste a[href="/admin/panel"]');
   while (!venter.length) await n.side.waitForTimeout(20);
   await n.side.waitForTimeout(200);
-  venter.forEach((r) => svar(200, { ok: true, versjoner: [] })(r));
+  assert.equal(venter.length, 1, 'ett kall for hele nettstedet');
+  assert.deepEqual(JSON.parse(venter[0].request().postData()).alle, true);
+  venter.forEach((r) => svar(200, { ok: true, endringer: [] })(r));
   // Tom.
   await n.side.waitForSelector('.endringer :text("Ingen endringer er publisert ennå.")');
 

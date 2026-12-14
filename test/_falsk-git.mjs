@@ -69,8 +69,10 @@ export function falskGit(start = {}) {
         const ut = [];
         for (let c = hode; c && ut.length < maks; c = commits.get(c).forelder) {
           const k = commits.get(c);
-          const forrige = k.forelder ? traer.get(commits.get(k.forelder).tre)[sti] : undefined;
-          if (traer.get(k.tre)[sti] !== forrige) ut.push({ sha: c, commit: { message: k.melding, committer: { date: k.dato } } });
+          // path kan vaere en mappe, som hos GitHub: da teller alle filer under den.
+          const under = (tre) => JSON.stringify(Object.keys(tre).filter((f) => f === sti || f.startsWith(sti + '/')).sort().map((f) => [f, tre[f]]));
+          const forrige = k.forelder ? under(traer.get(commits.get(k.forelder).tre)) : '[]';
+          if (under(traer.get(k.tre)) !== forrige) ut.push({ sha: c, commit: { message: k.melding, committer: { date: k.dato } } });
         }
         return svar(200, ut);
       }

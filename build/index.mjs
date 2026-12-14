@@ -262,7 +262,7 @@ export function build(config = {}) {
   // Feltene malene faktisk bruker, per innholdsfil, ogsaa gjennom
   // data-content-src fra andre sider (oppdrag 10). Historikken fjerner bare
   // felt som ingen mal bruker. Bare navn, aldri innhold.
-  const brukteFelt = {}, malStandard = {};
+  const brukteFelt = {}, malStandard = {}, sideTitler = {};
 
   for (const fil of readdirSync(TPL)) {
     if (!fil.endsWith('.html')) continue;
@@ -289,6 +289,8 @@ export function build(config = {}) {
     treff += bakeTekst(dom, slaOpp);
     treff += bakeBilder(dom, slaOpp);
     treff += bakeLister(dom, slaOpp);
+    // Lesbart sidenavn til startsidens «Siste endringer»: <title> foer « | ».
+    sideTitler[side] = (dom.querySelector('title')?.textContent || '').split(/\s+[|–·]\s+/)[0].trim() || side;
     // Knappeteksten og overskriften redigeringssiden bruker, satt paa lista.
     for (const b of dom.querySelectorAll('[data-samling]')) {
       const navn = b.getAttribute('data-samling');
@@ -381,6 +383,7 @@ export function build(config = {}) {
   writeFileSync(join(DIST, 'admin', 'felt.json'), JSON.stringify(
     Object.fromEntries(Object.entries(brukteFelt).map(([f, s]) => [f, [...s].sort()])), null, 2));
   writeFileSync(join(DIST, 'admin', 'standard.json'), JSON.stringify(malStandard, null, 2));
+  writeFileSync(join(DIST, 'admin', 'sider.json'), JSON.stringify(sideTitler, null, 2));
   // Mediebiblioteket (oppdrag 11): bare offentlige bildestier, maal og bruk.
   skrivMedieindeks({ statisk: STATISK, innhold: INNHOLD, dist: DIST });
 

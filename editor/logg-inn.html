@@ -34,6 +34,9 @@
   .endringsliste li{display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:44px;border-bottom:1px solid var(--linje)}
   .endringsliste a{color:var(--blekk);min-height:44px;display:flex;align-items:center}
   .endringsliste span{color:var(--dempet);font-size:15px;font-variant-numeric:tabular-nums}
+  .endringsliste li>:last-child{flex:none;white-space:nowrap}
+  .endringsliste .endringsliste__tekst{color:var(--blekk);font-size:inherit;padding:10px 0}
+  .endringsliste a{padding:10px 0}
   @media (max-width:600px){ main{padding-top:40px} h1{font-size:36px} }
 </style>
 </head>

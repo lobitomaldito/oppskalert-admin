@@ -102,6 +102,7 @@ try {
       '  <p data-edit="kontakt_epost" data-panel-innstilling="kontakt">booking@eksempel.test</p>\n' +
       '  <p data-edit="aapningstider" data-panel-innstilling="aapningstider">Svarer på e-post hverdager 9 til 15</p>\n</main>'));
   } }); prosjekter.push(b);
+  await post(b, '/api/save', { page: 'en', edits: { tittel: 'New title (synthetic)' } });
   for (const [navn, p] of [['enkel', a], ['modulrik', b]]) {
     const t = await aapne({ bredde: 390, hoyde: 844 });
     await adminStart(t.side, p.url);

@@ -12,7 +12,7 @@ import { kjor as kjorDoctor } from '../doctor/index.mjs';
 import { behandle } from '../api/_samling.mjs';
 import { blobSha, MANGLER } from '../api/_git.mjs';
 import { gyldigeRevisjoner, konfliktSide, konfliktSamling, gyldigFjern, flett, medFjern } from '../api/_revisjon.mjs';
-import { devHistorikk } from './_historikk.mjs';
+import { devHistorikk, OPPSTART } from './_historikk.mjs';
 import { slugErGyldig } from '../build/samling.mjs';
 import { lesProsjekt } from './_les-prosjekt.mjs';
 import { lesToken } from './_skall.mjs';
@@ -200,7 +200,7 @@ function dev() {
   const historikk = devHistorikk();
   if (existsSync(join(rot, 'content'))) {
     readdirSync(join(rot, 'content')).filter((f) => f.endsWith('.json'))
-      .forEach((f) => historikk.noter(`content/${f}`, readFileSync(join(rot, 'content', f), 'utf8'), 'Slik siden var da dev-serveren startet'));
+      .forEach((f) => historikk.noter(`content/${f}`, readFileSync(join(rot, 'content', f), 'utf8'), OPPSTART));
   }
   const grunnlag = (revisjon) => (revisjon === MANGLER ? { innhold: null } : versjoner.has(revisjon) ? { innhold: JSON.parse(versjoner.get(revisjon)) } : { ukjent: true });
 
@@ -285,7 +285,7 @@ function dev() {
         try { kropp = JSON.parse(Buffer.concat(biter).toString()); } catch (e) { return svar(400, { ok: false, error: 'Kroppen er ikke gyldig JSON.' }); }
         const sjekk = checkPin(req, kropp.pin, PIN);
         if (!sjekk.ok) return svar(sjekk.status, { ok: false, error: sjekk.error });
-        const r = historikk.svar(kropp.side, kropp.versjon);
+        const r = kropp.alle === true && kropp.side === undefined ? historikk.alle() : historikk.svar(kropp.side, kropp.versjon);
         svar(r.status, r.kropp);
       });
       return;
