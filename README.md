@@ -30,13 +30,14 @@ npm i "github:lobitomaldito/oppskalert-admin#v1.3.1"
 npx oppskalert-admin init .
 ```
 
-`init` skriver fire filer og hopper over dem som finnes fra før:
+`init` skriver fem filer og hopper over dem som finnes fra før:
 
 | Fil | Innhold |
 |---|---|
 | `build.mjs` | tre linjer som kaller `build()` fra pakken |
 | `api/save.js` | re-eksport av pakkens handler |
 | `api/verify-pin.js` | re-eksport av pakkens handler |
+| `api/historikk.js` | re-eksport av pakkens handler (Historikk i Mer-menyen) |
 | `static/css/tokens.css` | de fem `--adm-*`-fargene admin-baren arver |
 
 `api/`-filene må ligge som ekte filer i prosjektet fordi Vercel ruter på filsti.
@@ -820,6 +821,12 @@ i stien) fra `templates/index.html` inn i panelet, så fontene finnes der. Navne
 - `POST /api/save` med `{ pin, les: 'side' }` gir `content/<side>.json` fra GitHub.
 - `POST /api/save` med `{ pin, sider: { side: edits, … }, bilder }` skriver
   flere sider i ett commit (maks 10).
+- `POST /api/save` med `{ pin, page, edits, fjern: ['felt'] }` tar feltene i
+  `fjern` ut av `content/<page>.json` (gjenoppretting fra historikken).
+- `POST /api/historikk` med `{ pin, side }` gir de 20 siste versjonene av
+  `content/<side>.json` på grenen, og med `versjon` innholdet i én av dem. Bare
+  lesing. Kunderepoer trenger `api/historikk.js`:
+  `export { default } from 'oppskalert-admin/api/historikk.js';`
 
 `oppskalert-admin dev` kan alt dette lokalt, med omtalene i minnet.
 

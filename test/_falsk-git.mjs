@@ -1,11 +1,17 @@
 // Simulert GitHub med ekte tilstand for revisjonstestene (oppdrag 07):
 // commits, trær, blobber og en gren som bare flyttes ved fast-forward.
 // Ikke en *.test.mjs, saa npm test kjoerer den ikke alene.
+import { createHash } from 'node:crypto';
 import { blobSha } from '../api/_git.mjs';
 
 export function falskGit(start = {}) {
   let teller = 0;
   const id = (p) => `${p}${++teller}`;
+  // Commit-id-er ser ut som ekte sha-er (historikk-API-et sjekker formen).
+  // Hver commit faar et tidspunkt en time etter forrige og en melding.
+  const cid = () => createHash('sha1').update(`c${++teller}`).digest('hex');
+  let klokke = Date.UTC(2026, 11, 1, 9, 0, 0);
+  const tid = () => new Date(klokke += 3600e3).toISOString();
   const blobber = new Map();   // sha -> tekst
   const traer = new Map();     // id -> { sti: blobsha }
   const commits = new Map();   // id -> { tre, forelder }
@@ -13,8 +19,8 @@ export function falskGit(start = {}) {
 
   const tre0 = id('t');
   traer.set(tre0, Object.fromEntries(Object.entries(start).map(([sti, v]) => [sti, lagre(typeof v === 'string' ? v : JSON.stringify(v, null, 2))])));
-  let hode = id('c');
-  commits.set(hode, { tre: tre0, forelder: null });
+  let hode = cid();
+  commits.set(hode, { tre: tre0, forelder: null, dato: tid(), melding: 'Foerste versjon' });
 
   const g = {
     kall: [],
@@ -28,11 +34,11 @@ export function falskGit(start = {}) {
     revisjon(sti, ref = hode) { return traer.get(commits.get(ref).tre)[sti] || 'mangler'; },
     antallCommits: () => commits.size - 1,
     // En annen klient publiserer direkte.
-    skriv(endringer) {
+    skriv(endringer, melding = 'Endret direkte') {
       const tre = { ...traer.get(commits.get(hode).tre) };
       for (const [sti, v] of Object.entries(endringer)) tre[sti] = lagre(JSON.stringify(v, null, 2));
       const t = id('t'); traer.set(t, tre);
-      const c = id('c'); commits.set(c, { tre: t, forelder: hode });
+      const c = cid(); commits.set(c, { tre: t, forelder: hode, dato: tid(), melding });
       hode = c;
     },
     async hent(url, init = {}) {
@@ -56,6 +62,18 @@ export function falskGit(start = {}) {
         if (!blobber.has(s)) return svar(404, { message: 'Not Found' });
         return svar(200, { content: Buffer.from(blobber.get(s)).toString('base64') });
       }
+      // Som GitHub: commitene paa grenen der fila er ulik forelderen, nyeste foerst.
+      if (metode === 'GET' && m === 'commits') {
+        const sti = u.searchParams.get('path');
+        const maks = Number(u.searchParams.get('per_page')) || 30;
+        const ut = [];
+        for (let c = hode; c && ut.length < maks; c = commits.get(c).forelder) {
+          const k = commits.get(c);
+          const forrige = k.forelder ? traer.get(commits.get(k.forelder).tre)[sti] : undefined;
+          if (traer.get(k.tre)[sti] !== forrige) ut.push({ sha: c, commit: { message: k.melding, committer: { date: k.dato } } });
+        }
+        return svar(200, ut);
+      }
       if (metode === 'GET' && m.startsWith('git/commits/')) return svar(200, { tree: { sha: commits.get(m.slice('git/commits/'.length)).tre } });
       if (metode === 'POST' && m === 'git/blobs') return svar(201, { sha: lagre(Buffer.from(kropp.content, 'base64').toString('latin1')) });
       if (metode === 'POST' && m === 'git/trees') {
@@ -65,7 +83,7 @@ export function falskGit(start = {}) {
         return svar(201, { sha: t });
       }
       if (metode === 'POST' && m === 'git/commits') {
-        const c = id('c'); commits.set(c, { tre: kropp.tree, forelder: kropp.parents[0] });
+        const c = cid(); commits.set(c, { tre: kropp.tree, forelder: kropp.parents[0], dato: tid(), melding: kropp.message });
         return svar(201, { sha: c });
       }
       if (metode === 'PATCH' && m.startsWith('git/refs/heads/')) {

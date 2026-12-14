@@ -75,6 +75,17 @@ export async function lesRevisjon({ repo, token, revisjon, hent = fetch }) {
   return JSON.parse(Buffer.from(b.content, 'base64').toString('utf8'));
 }
 
+// De siste commitene paa grenen som endret én fil, nyeste foerst (oppdrag 10).
+// Bare lesing: historikken skrives aldri om, en gjenoppretting er en ny commit.
+export async function lesHistorikk({ repo, branch, token, sti, antall = 20, hent = fetch }) {
+  const liste = await kall(`${API}/repos/${repo}/commits?sha=${encodeURIComponent(branch)}&path=${encodeURIComponent(sti)}&per_page=${antall}`, token, {}, hent);
+  return (Array.isArray(liste) ? liste : []).map((c) => ({
+    versjon: c.sha,
+    dato: (c.commit && ((c.commit.committer && c.commit.committer.date) || (c.commit.author && c.commit.author.date))) || null,
+    melding: String((c.commit && c.commit.message) || '').split('\n')[0].slice(0, 120)
+  }));
+}
+
 // forelder: grenhodet innholdet ble lest fra. Da bygges commiten paa det, og
 // refen flyttes bare hvis grenen fortsatt staar der (ikke tvunget). Har noen
 // andre committet imellom, kastes en feil med kode 'ikke-ff' og ingenting er
