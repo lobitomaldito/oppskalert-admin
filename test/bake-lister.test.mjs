@@ -71,3 +71,22 @@ test('modalen har sitt eget fokuspunkt, siden utsnittet er en annen form', () =>
   assert.match(img.getAttribute('style'), /object-position:50% 10%/);
   assert.equal(img.getAttribute('data-pos-modal'), '50% 80%');
 });
+
+// Byggeria 14.12.2026: kunden flyttet og la til bilder i en prosjektliste, og
+// hvert bilde fikk alt, width og height fra malbildet paa samme indeks.
+test('alt og stoerrelse foelger bildet, ikke plassen i lista', () => {
+  const dom = parse(`<ul data-editable-list="b">
+    <li data-list-item><img src="/a.webp" alt="Bad A" width="100" height="200" data-list-image-field="bilde"></li>
+    <li data-list-item><img src="/b.webp" alt="Tak B" width="300" height="400" data-list-image-field="bilde"></li>
+  </ul>`);
+  bakeLister(dom, fast({ b: [
+    { bilde: '/b.webp' },                         // malbilde 2 flyttet foerst
+    { bilde: '/ny.jpg' },                         // lastet opp, ingen beskrivelse
+    { bilde: '/a.webp' },                         // malbilde 1 forbi malens lengde
+    { bilde: '/ny2.jpg', tittel: 'Nytt kjoekken' }, // beskrivelse lagret av editoren
+  ] }));
+  const bilder = dom.querySelectorAll('img');
+  assert.deepEqual(bilder.map((b) => b.getAttribute('alt')), ['Tak B', '', 'Bad A', 'Nytt kjoekken']);
+  assert.deepEqual(bilder.map((b) => b.getAttribute('width') ?? null), ['300', null, '100', null]);
+  assert.deepEqual(bilder.map((b) => b.getAttribute('height') ?? null), ['400', null, '200', null]);
+});

@@ -599,7 +599,7 @@
       el.innerHTML = '';
     });
     [].slice.call(clone.querySelectorAll('[data-list-image-field]')).forEach(function (el) {
-      if (el.tagName === 'IMG') el.setAttribute('src', '');
+      if (el.tagName === 'IMG') { el.setAttribute('src', ''); el.setAttribute('alt', ''); }
       else el.style.backgroundImage = '';
       el.removeAttribute('data-img-url');
     });
@@ -624,6 +624,11 @@
         if (pos) obj[k + '@pos'] = pos;
         var modalPos = el.getAttribute('data-pos-modal');   // set by repositioning inside a "Les mer"
         if (modalPos) obj[k + '@pos-modal'] = modalPos;
+        // Bildets beskrivelse foelger bildet, ikke plassen i lista. bake.mjs leser
+        // den fra «tittel», som panelet ogsaa redigerer. Har lista et synlig
+        // tittelfelt, er det beskrivelsen, og da roeres det ikke.
+        if (el.tagName === 'IMG' && url && !('tittel' in obj) &&
+            !item.querySelector('[data-list-field="tittel"]')) obj.tittel = el.getAttribute('alt') || '';
       });
       if (item.classList.contains('is-hidden-item')) obj._skjult = '1';
       return obj;
@@ -747,6 +752,9 @@
   }
 
   function applyImage(el, url) {
+    // Et nytt bilde i en liste har ingen kjent beskrivelse. Den gamle alt-teksten
+    // beskrev bildet som ble erstattet, saa den toemmes (skjermlesere hopper over).
+    if (el.tagName === 'IMG' && el.hasAttribute('data-list-image-field')) el.setAttribute('alt', '');
     if (el.tagName === 'IMG') el.setAttribute('src', url);
     else el.style.backgroundImage = "url('" + url + "')";
   }
