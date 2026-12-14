@@ -107,7 +107,7 @@ Et prosjekt får en rettelse først når avhengigheten peker på den nye taggen.
 Bytt taggen og installer på nytt, kjør så `doctor` og bygget:
 
 ```bash
-npm i "github:lobitomaldito/oppskalert-admin#v1.13.0"
+npm i "github:lobitomaldito/oppskalert-admin#v1.14.0"
 npx oppskalert-admin doctor .
 node build.mjs
 ```
