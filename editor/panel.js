@@ -33,6 +33,7 @@
   var pin = lesPin();
   var panel = null;      // panel.json
   var innhold = {};      // side -> content/<side>.json
+  var revisjon = {};     // 'content/<side>.json' -> revisjonen innholdet bygger paa (07)
   var omtaler = null;    // nye omtaler, eller null foer de er hentet
   var pameldte = null;   // nyhetsbrev-paameldinger, eller null foer de er hentet
   var ordrer = null;     // betalte bestillinger, eller null foer de er hentet
@@ -116,6 +117,78 @@
       });
   }
 
+  // Publisering (oppdrag 07). Sender revisjonen innholdet bygger paa, saa
+  // serveren avviser en endring som ville overskrevet noe andre har publisert
+  // siden. En publisering venter til den forrige er ferdig, og bruker
+  // revisjonen den ga. Ved 409 velger kunden hva som skal staa (konflikt.js),
+  // og valget sendes paa nytt. res.deres har verdiene kunden valgte aa beholde
+  // fra den publiserte versjonen: { side: { nokkel: verdi } }.
+  var ko = Promise.resolve();
+  function filFor(side) { return 'content/' + side + '.json'; }
+  function publiser(body, vedKonflikt) {
+    var jobb = ko.then(function () { return publiserNaa(body, vedKonflikt, {}); });
+    ko = jobb.then(null, function () {});
+    return jobb;
+  }
+  function publiserNaa(body, vedKonflikt, deres) {
+    var mine = {}, rev = {}, f;
+    if (body.page) mine[filFor(body.page)] = body.edits;
+    for (var s in body.sider || {}) mine[filFor(s)] = body.sider[s];
+    for (f in mine) if (revisjon[f]) rev[f] = revisjon[f];
+    body.revisjoner = rev;
+    return send('/api/save', body).then(function (res) {
+      for (var f2 in res.revisjoner || {}) revisjon[f2] = res.revisjoner[f2];
+      if (res.status !== 409 || !res.konflikter) { res.deres = deres; return res; }
+      var ny = vedKonflikt && vedKonflikt(res);
+      if (ny) return publiserNaa(ny, vedKonflikt, deres);
+      if (!window.oppskalertKonflikt) return res;
+      return window.oppskalertKonflikt.vis({ konflikter: res.konflikter, mine: mine, navn: konfliktNavn }).then(function (valg) {
+        if (!valg) return { ok: false, status: 409, error: 'Ingenting er publisert.' };
+        res.konflikter.forEach(function (k) {
+          var side = k.fil.slice(8, -5);
+          k.nokler.forEach(function (n) {
+            if ((valg[k.fil] || {})[n] !== 'deres') return;
+            (deres[side] = deres[side] || {})[n] = k.naa[n];
+            innhold[side] = innhold[side] || {};
+            innhold[side][n] = k.naa[n];
+          });
+        });
+        var neste = {}, igjen = 0;
+        for (var k2 in body) neste[k2] = body[k2];
+        if (body.page) { neste.edits = window.oppskalertKonflikt.anvend(body.edits, filFor(body.page), valg); igjen += Object.keys(neste.edits).length; }
+        if (body.sider) {
+          neste.sider = {};
+          for (var s2 in body.sider) {
+            var e = window.oppskalertKonflikt.anvend(body.sider[s2], filFor(s2), valg);
+            if (Object.keys(e).length) { neste.sider[s2] = e; igjen++; }
+          }
+        }
+        if (!igjen && !(body.bilder || []).length) return { ok: true, status: 200, sha: null, ingenting: true, deres: deres };
+        if (body.page && !Object.keys(neste.edits).length) { delete neste.page; delete neste.edits; neste.sider = {}; }
+        return publiserNaa(neste, vedKonflikt, deres);
+      });
+    });
+  }
+  function konfliktNavn(fil, nokkel) {
+    var side = fil.slice(8, -5), navn = nokkel;
+    (panel && panel.faner || []).forEach(function (fane) {
+      fane.lister.concat(fane.tekster).forEach(function (l) {
+        if (l.side === side && (l.liste === nokkel || l.nokkel === nokkel)) navn = l.etikett || fane.navn;
+      });
+    });
+    return navn + ' (' + sidenavn(side) + ')';
+  }
+  // «Sendt til publisering» straks Git har tatt imot. «Publisert» foerst naar
+  // den bygde siden viser riktig versjon. Uten bekreftelse: anslaget.
+  function meldLevering(m, res) {
+    if (res.ingenting) { m.className = 'melding melding--ok'; m.textContent = 'Ingenting nytt å publisere: du beholdt versjonen som allerede er ute.'; return; }
+    m.className = 'melding'; m.textContent = ferdigTekst(res);
+    if (!window.oppskalertKonflikt || !res.revisjoner) return;
+    window.oppskalertKonflikt.ventPaaLevering(res.revisjoner, { maks: Math.max(60000, (res.rebuildMs || 50000) * 3), hvert: Math.min(5000, Math.max(300, (res.rebuildMs || 50000) / 10)) }).then(function (ok) {
+      if (ok && m.isConnected) { m.className = 'melding melding--ok'; m.textContent = '✓ Publisert. Endringen er ute på siden.'; }
+    });
+  }
+
   // Beskjed naar publisering av en liste eller tekst feiler. Utkastet roeres ikke.
   function lagrefeil(res) {
     var t = res.status === 401 ? 'Innloggingen gjelder ikke lenger. Last siden på nytt og logg inn.' : res.error || res.feil || 'Publiseringen feilet.';
@@ -168,7 +241,7 @@
   }
   function bildeSrc(v) { return forhand[v] || v; }
   function melding(tekst, type) { return el('p', { class: 'melding' + (type ? ' melding--' + type : ''), role: type === 'feil' ? 'alert' : 'status', tekst: tekst }); }
-  function ferdigTekst(res) { return '✓ Lagret. Endringen er ute på siden om ca. ' + Math.max(1, Math.round((res.rebuildMs || 50000) / 60000)) + ' minutt.'; }
+  function ferdigTekst(res) { return 'Sendt til publisering. Endringen er ute på siden om ca. ' + Math.max(1, Math.round((res.rebuildMs || 50000) / 60000)) + ' minutt.'; }
 
   // Last opp et bilde: logo eller foto, gir { sti (i innholdet), bilde (til /api/save) }.
   function lastOpp(fil, type, navn, ferdig) {
@@ -229,6 +302,7 @@
           if (res.status === 401 || res.status === 429) throw res;
           if (!res.ok) throw res;
           innhold[s] = res.innhold || {};
+          if (res.revisjon) revisjon['content/' + s + '.json'] = res.revisjon;
         });
       })).then(function () {
         loggut.hidden = false;
@@ -392,7 +466,22 @@
         sider[l.side][l.liste] = [post].concat(sider[l.side][l.liste] || liste(l.side, l.liste, l.standard));
       });
       knapp.disabled = true; m.className = 'melding'; m.textContent = 'Publiserer …';
-      send('/api/save', { pin: pin, sider: sider, bilder: logo ? [logo.bilde] : [] }).then(function (res) {
+      // En omtale legges foerst i lista. Har lista endret seg siden den ble
+      // hentet, bygges den paa nytt fra det som ligger publisert naa.
+      publiser({ pin: pin, sider: sider, bilder: logo ? [logo.bilde] : [] }, function (res) {
+        var ny = {};
+        res.konflikter.forEach(function (k) {
+          var side = k.fil.slice(8, -5);
+          k.nokler.forEach(function (n) {
+            var gammel = sider[side] && sider[side][n];
+            if (!gammel) return;
+            (ny[side] = ny[side] || {})[n] = [gammel[0]].concat(Array.isArray(k.naa[n]) ? k.naa[n] : []);
+          });
+        });
+        for (var s in sider) { ny[s] = ny[s] || {}; for (var n in sider[s]) if (!(n in ny[s])) ny[s][n] = sider[s][n]; }
+        sider = ny;
+        return { pin: pin, sider: ny, bilder: logo ? [logo.bilde] : [] };
+      }).then(function (res) {
         knapp.disabled = false;
         if (!res.ok) { m.className = 'melding melding--feil'; m.textContent = res.error || 'Publiseringen feilet.'; return; }
         Object.keys(sider).forEach(function (s) { innhold[s] = innhold[s] || {}; for (var k in sider[s]) { innhold[s][k] = sider[s][k]; frisk(s, k); } });
@@ -720,16 +809,25 @@
       var json = JSON.stringify(t.poster), bilder = t.bilder.slice();
       var edits = {}; edits[l.liste] = t.poster;
       knapp.disabled = true; knapp.textContent = 'Publiserer …';
-      send('/api/save', { pin: pin, page: l.side, edits: edits, bilder: bilder }).then(function (res) {
+      publiser({ pin: pin, page: l.side, edits: edits, bilder: bilder }).then(function (res) {
         if (!res.ok) { knapp.disabled = false; knapp.textContent = 'Publiser endringer'; m.className = 'melding melding--feil'; m.textContent = lagrefeil(res); return; }
         innhold[l.side] = innhold[l.side] || {}; innhold[l.side][l.liste] = JSON.parse(json);
         // Bare det som ble sendt, ryddes. Endret kunden lista mens den ble sendt, blir utkastet staaende.
         t.u.bekreft(sendt);
+        // Valgte kunden den publiserte versjonen i en konflikt, er det den som gjelder.
+        var valgt = res.deres && res.deres[l.side];
+        if (valgt && l.liste in valgt) {
+          innhold[l.side][l.liste] = Array.isArray(valgt[l.liste]) ? kopi(valgt[l.liste]) : [];
+          t.poster = kopi(innhold[l.side][l.liste]);
+          t.u.endre('poster', t.poster);
+          var s2 = t.u.innsendt(); delete s2.felt.skjema; t.u.bekreft(s2);
+          json = JSON.stringify(t.poster);
+        }
         t.bilder = t.bilder.slice(bilder.length);
         if (JSON.stringify(t.poster) === json) t.endret = false;
         if (!boks.isConnected) return tegn();
         tegnPaa();
-        m.className = 'melding melding--ok'; m.textContent = ferdigTekst(res);
+        meldLevering(m, res);
       });
     }
 
@@ -811,13 +909,17 @@
       inn.forEach(function (x) { sider[x.t.side] = sider[x.t.side] || {}; sider[x.t.side][x.t.nokkel] = tilHtml(x.input.value); });
       var sendt = tt.u.innsendt();
       knapp.disabled = true; m.className = 'melding'; m.textContent = 'Lagrer …';
-      send('/api/save', { pin: pin, sider: sider }).then(function (res) {
+      publiser({ pin: pin, sider: sider }).then(function (res) {
         knapp.disabled = false;
         if (!res.ok) { m.className = 'melding melding--feil'; m.textContent = lagrefeil(res); return; }
         Object.keys(sider).forEach(function (s) { innhold[s] = innhold[s] || {}; for (var k in sider[s]) innhold[s][k] = sider[s][k]; });
         tt.u.bekreft(sendt);
         for (var n in sendt.felt) if (tt.verdier[n] === sendt.felt[n]) delete tt.verdier[n];
-        m.className = 'melding melding--ok'; m.textContent = ferdigTekst(res);
+        inn.forEach(function (x) {
+          var d = res.deres && res.deres[x.t.side];
+          if (d && x.t.nokkel in d) { innhold[x.t.side][x.t.nokkel] = d[x.t.nokkel]; x.input.value = tilTekst(d[x.t.nokkel]); }
+        });
+        meldLevering(m, res);
       });
     } });
     return el('section', { class: 'del' }, [

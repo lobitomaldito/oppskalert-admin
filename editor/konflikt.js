@@ -195,5 +195,30 @@
     return ut;
   }
 
-  rot.oppskalertKonflikt = { vis: apne, anvend: anvend, tekst: vis };
+  // Publisert foerst naar den bygde siden viser riktig versjon: bygget skriver
+  // /admin/revisjoner.json, og den skal ha revisjonene publiseringen ga. Svarer
+  // true naar det stemmer, false naar tiden gaar ut eller ingen av filene
+  // finnes i bygget (da kan flaten bare vise et anslag).
+  function ventPaaLevering(revisjoner, o) {
+    o = o || {};
+    var slutt = Date.now() + (o.maks || 180000);
+    var hvert = o.hvert || 5000;
+    return new Promise(function (ferdig) {
+      function igjen() { if (Date.now() > slutt) ferdig(false); else setTimeout(sjekk, hvert); }
+      function sjekk() {
+        rot.fetch('/admin/revisjoner.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+          var kjente = 0, like = 0;
+          for (var f in revisjoner || {}) {
+            if (j && Object.prototype.hasOwnProperty.call(j, f)) { kjente++; if (j[f] === revisjoner[f]) like++; }
+          }
+          if (!kjente) return ferdig(false);
+          if (like === kjente) return ferdig(true);
+          igjen();
+        }, igjen);
+      }
+      sjekk();
+    });
+  }
+
+  rot.oppskalertKonflikt = { vis: apne, anvend: anvend, tekst: vis, ventPaaLevering: ventPaaLevering };
 })(typeof window !== 'undefined' ? window : this);
