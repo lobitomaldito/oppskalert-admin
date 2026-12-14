@@ -368,4 +368,10 @@ test('like admin-farger gir usynlig Publiser-knapp og er en feil (Vertical Decis
   assert.deepEqual(sjekk('#fff', '#000'), []);
   assert.deepEqual(sjekk('#2f6f5e', '#1c1b1a'), []); // testprosjektene, 2,9:1
   assert.deepEqual(sjekk('var(--aksent)', '#17284a'), []);
+  // En gammel kopi under research/ skal ikke telle naar static/ er rettet.
+  assert.deepEqual(tokens.sjekk(p([
+    { sti: 'templates/index.html', tekst: '<link rel="stylesheet" href="/css/tokens.css">' },
+    { sti: 'research/utkast/css/tokens.css', tekst: css('#17284a', '#17284a') },
+    { sti: 'static/css/tokens.css', tekst: css('#E2B54A', '#17284a') }
+  ])), []);
 });

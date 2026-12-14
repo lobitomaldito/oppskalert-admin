@@ -45,7 +45,9 @@ export default {
     // Publiser-knappen er tekst i --adm-flate paa --adm-aksent. Like (eller
     // nesten like) farger gir en usynlig knapp. Vertical Decisions 2026-12-14
     // hadde begge satt til samme marineblaa. Bare hex-verdier sjekkes.
-    const fil = definerer[0];
+    // Sidens egne filer under static/ gjelder. Kopier under research/ o.l.
+    // definerer ofte de samme variablene med gamle verdier.
+    const fil = definerer.find((f) => f.sti.startsWith('static/')) || definerer[0];
     const aksent = hex(verdi(fil.tekst, '--adm-aksent'));
     const flate = hex(verdi(fil.tekst, '--adm-flate'));
     if (aksent && flate && kontrast(aksent, flate) < 2) {
