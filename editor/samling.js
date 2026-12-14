@@ -182,7 +182,9 @@
 
   window.oppskalertSamling = {
     lagSlug: lagSlug, escapeHtml: escapeHtml, tekstTilHtml: tekstTilHtml,
-    htmlTilTekst: htmlTilTekst, sorter: sorter, rensHtml: rensHtml
+    htmlTilTekst: htmlTilTekst, sorter: sorter, rensHtml: rensHtml,
+    // Hvor lenge Publiser venter paa svar foer det regnes som tidsavbrudd.
+    ventetid: 90000
   };
 
   var app = document.getElementById('samling-app');
@@ -204,6 +206,11 @@
   var MAKS = 2.9 * 1024 * 1024;
   var MAKS_GALLERI = 8;
   var loggut = document.getElementById('loggut');
+  // Skjemaet som er aapent naa: { u, id, fang, harNyttBilde }. Ett om gangen.
+  var aktiv = null;
+  // Arbeidet som var i gang da innloggingen gikk ut (401). Aapnes igjen,
+  // med bildene som fortsatt er i minnet, etter ny innlogging.
+  var etterInnlogging = null;
 
   function lesPin() { try { return sessionStorage.getItem('admin_pin') || ''; } catch (e) { return ''; } }
   function lagrePin(p) {
@@ -230,7 +237,18 @@
     return e;
   }
 
+  function lukkSkjema() {
+    if (aktiv) { aktiv.u.avslutt(); aktiv = null; }
+  }
+  // Hver endring i skjemaet (tekst, valg, avkrysning, bilde, utsnitt) gaar
+  // til utkastet i fanen. Bilder og utsnitt gir ingen input-hendelse og
+  // kaller endret() selv.
+  function endret() { if (aktiv) aktiv.fang(); }
+  app.addEventListener('input', endret);
+  app.addEventListener('change', endret);
+
   function vis(barn) {
+    lukkSkjema();
     app.innerHTML = '';
     barn.forEach(function (b) { if (b) app.appendChild(b); });
     window.scrollTo(0, 0);
@@ -249,19 +267,40 @@
   // -------------------------------------------------------
   // Leser svaret som tekst foerst: svarer Vercel med en HTML-feilside, skal
   // klienten faa en setning, ikke en SyntaxError.
+  // Uten svar innen ventetid avbrytes kallet ({ tid: true }). Serveren kan
+  // likevel ha lagret, saa et nytt innlegg sjekkes foer neste forsoek (lagre).
   function send(url, kropp) {
+    var styr = window.AbortController ? new AbortController() : null;
+    var tid = false;
+    var klokke = styr ? setTimeout(function () { tid = true; styr.abort(); }, window.oppskalertSamling.ventetid) : null;
+    function ferdig(svar) { clearTimeout(klokke); return svar; }
     return fetch(url, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(kropp)
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(kropp),
+      signal: styr ? styr.signal : undefined
     }).then(function (r) {
       return r.text().then(function (t) {
         var j = null;
         try { j = JSON.parse(t); } catch (e) {}
         if (!j || typeof j !== 'object') j = { error: 'Serveren svarte ' + r.status + '. Prøv igjen om litt.' };
-        return { ok: r.ok && j.ok, status: r.status, j: j };
+        return ferdig({ ok: r.ok && j.ok, status: r.status, j: j });
       });
-    }, function () {
-      return { ok: false, status: 0, j: { error: 'Fikk ikke kontakt. Sjekk nettet og prøv igjen.' } };
+    }).then(null, function () {
+      return ferdig({ ok: false, status: 0, tid: tid, j: { error: 'Fikk ikke kontakt. Sjekk nettet og prøv igjen.' } });
     });
+  }
+
+  // Konkret beskjed for en mislykket publisering. Ingen av dem lover at noe
+  // er publisert, og alle sier at teksten er tatt vare paa.
+  function feiltekst(res) {
+    var s = res.status, e = res.j && res.j.error;
+    var trygt = ' Det du skrev, er tatt vare på i denne fanen.';
+    if (res.tid) return 'Serveren svarte ikke i tide. Trykk Publiser igjen om litt. Det blir ikke dobbelt.' + trygt;
+    if (s === 0) return (navigator.onLine === false ? 'Du er ikke koblet til nettet. Trykk Publiser når nettet er tilbake.'
+      : 'Fikk ikke kontakt med serveren. Sjekk nettet og trykk Publiser igjen.') + trygt;
+    if (s === 413) return (e || 'Innlegget er for stort til å sendes.') + ' Bruk færre eller mindre bilder.' + trygt;
+    if (s === 429) return 'For mange forsøk på kort tid. Vent et minutt og trykk Publiser igjen.' + trygt;
+    if (s >= 500) return 'Serveren fikk ikke publisert (feil ' + s + '). Prøv igjen om litt.' + trygt;
+    return (e || 'Fikk ikke publisert.') + ' Ingenting er publisert.' + trygt;
   }
 
   function finn(slug) {
@@ -290,10 +329,17 @@
   function hent() {
     vis([el('p', { tekst: 'Henter …' })]);
     send('/api/save', { pin: pin, samling: { navn: navn, handling: 'les' } }).then(function (res) {
-      if (res.status === 401) return loggUt('PIN-koden ble ikke godtatt. Prøv igjen.');
+      if (res.status === 401) return utlogget('PIN-koden ble ikke godtatt. Prøv igjen.');
       if (!res.ok) return visFeil(res.j.error || 'Fikk ikke hentet innholdet.');
       innlegg = res.j.innlegg || [];
       loggut.hidden = false;
+      if (etterInnlogging) {
+        var g = etterInnlogging;
+        etterInnlogging = null;
+        visSkjema(g.slug ? finn(g.slug) : null, g.id, g.utkast);
+        melding('Du er logget inn igjen, og det du skrev, står her. Trykk Publiser når du er klar.', 'ok');
+        return;
+      }
       var slug = foersteSlug;
       foersteSlug = '';
       if (slug === 'ny') return visSkjema(null);
@@ -302,13 +348,22 @@
     });
   }
 
-  function loggUt(grunn) {
+  // Innloggingen gikk ut (401): utkastene blir liggende i fanen.
+  function utlogget(grunn) {
     pin = '';
     lagrePin('');
     loggut.hidden = true;
     visLogin(grunn);
   }
-  loggut.addEventListener('click', function () { loggUt(); });
+  // Kunden trykket Logg ut: spoer foerst hvis noe ikke er publisert, og rydd
+  // utkastene og bildene i minnet ved ja.
+  loggut.addEventListener('click', function () {
+    endret();
+    if (!window.oppskalertUtkast.loggUt()) return;
+    ventende = {};
+    etterInnlogging = null;
+    utlogget();
+  });
 
   function visFeil(tekst) {
     vis([el('h1', { tekst: 'Noe gikk galt' }), el('p', { tekst: tekst })]);
@@ -344,9 +399,130 @@
   }
 
   // -------------------------------------------------------
+  //  UTKAST I FANEN (editor/utkast.js)
+  // -------------------------------------------------------
+  // Ett utkast per innlegg. Noekkelen har innleggets slug, eller for et nytt
+  // innlegg en lokal id ("ny:...", aldri en gyldig slug) som lages naar skjemaet aapnes, saa to nye
+  // innlegg aldri deler utkast. Utkastet har bare feltene som er endret fra
+  // det lagrede innlegget, og aldri nye bildefiler (de er bare i minnet).
+  // Et utkast er ulagret arbeid i denne fanen. En kladd (_kladd) er et
+  // lagret, skjult innlegg. De to blandes aldri.
+  function nyId() { return 'ny:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  function lagU(id, onStatus) {
+    return window.oppskalertUtkast.lag({
+      side: 'samling', modul: 'samling', liste: navn, element: id, skjema: 1,
+      felt: function (n) {
+        if (n === '_kladd' || n === '_nyttBilde' || n === '_sendt') return true;
+        var f = feltMedNavn(n.replace(/@pos$/, ''));
+        return !!f && (n.indexOf('@pos') === -1 || f.type === 'bilde');
+      },
+      onStatus: onStatus
+    });
+  }
+
+  function feltMedNavn(n) {
+    for (var i = 0; i < spec.felt.length; i++) if (spec.felt[i].navn === n) return spec.felt[i];
+    return null;
+  }
+
+  // Id-ene til alle utkast for denne samlingen i fanen.
+  function utkastIder() {
+    var ut = [];
+    var start = window.oppskalertUtkast.PREFIKS + [location.host, document.documentElement.lang || '', 'samling', 'samling', navn]
+      .map(function (d) { return encodeURIComponent(d); }).join('|') + '|';
+    try {
+      for (var i = 0; i < sessionStorage.length; i++) {
+        var k = sessionStorage.key(i);
+        if (k && k.indexOf(start) === 0) ut.push(decodeURIComponent(k.slice(start.length)));
+      }
+    } catch (e) {}
+    return ut;
+  }
+
+  function lesUtkast(id) {
+    var u = lagU(id);
+    var lest = u.les();
+    u.avslutt();
+    return lest && lest.felt ? lest : null;
+  }
+
+  function trygAdresse(v) { return typeof v === 'string' && /^\/(?!\/)[^\s"'<>\\]*$/.test(v); }
+
+  // Legger et lagret utkast inn i skjemaets verdier. Alt renses paa nytt, som
+  // naar et lagret innlegg aapnes: rik tekst gjennom rensHtml, vanlig tekst
+  // escapes, bilder bare som adresser paa nettstedet. Synligheten foelger det
+  // lagrede innlegget. Et utkast kan skjule, men aldri gjoere et skjult
+  // innlegg offentlig: det maa kunden gjoere selv i skjemaet.
+  function gjenopprett(utkast, d, base) {
+    var merknader = [];
+    spec.felt.forEach(function (f) {
+      var n = f.navn, v = d[n];
+      if (f.type === 'bilde' && Object.prototype.hasOwnProperty.call(d, n + '@pos')) {
+        if (/^\d{1,3}% \d{1,3}%$/.test(d[n + '@pos'])) utkast[n + '@pos'] = d[n + '@pos'];
+        else if (d[n + '@pos'] === '') delete utkast[n + '@pos'];
+      }
+      if (!Object.prototype.hasOwnProperty.call(d, n)) return;
+      if (f.type === 'lang') utkast[n] = rensHtml(v);
+      else if (f.type === 'linje' || f.type === 'kort') utkast[n] = escapeHtml(htmlTilTekst(v)).replace(/\n/g, '<br>');
+      else if (f.type === 'valg') { if (f.valg.indexOf(htmlTilTekst(v)) !== -1) utkast[n] = escapeHtml(htmlTilTekst(v)); }
+      else if (f.type === 'bilde') { if (v === '' || trygAdresse(v)) utkast[n] = v; }
+      else if (f.type === 'galleri' && Array.isArray(v)) utkast[n] = v.filter(trygAdresse);
+    });
+    if (d._kladd === true) utkast._kladd = true;
+    else if (d._kladd === false && !base._kladd) utkast._kladd = false;
+    else if (d._kladd === false) merknader.push('Innlegget er fortsatt skjult fra nettsiden. Fjern haken selv hvis det skal vises.');
+    if (d._nyttBilde) merknader.push('Bildet du valgte, må velges på nytt fordi siden ble lastet på nytt.');
+    return merknader;
+  }
+
+  function klokkeslett(tid) {
+    var d = new Date(tid), i = new Date();
+    function to(n) { return (n < 10 ? '0' : '') + n; }
+    var kl = 'kl. ' + to(d.getHours()) + ':' + to(d.getMinutes());
+    return d.toDateString() === i.toDateString() ? kl : d.getDate() + '.' + (d.getMonth() + 1) + '. ' + kl;
+  }
+
+  // Boksen oeverst i lista: arbeid i fanen som ikke er publisert.
+  function utkastBoks() {
+    var rader = [];
+    utkastIder().forEach(function (id) {
+      var lest = lesUtkast(id);
+      if (!lest) return;
+      var ny = id.indexOf('ny:') === 0;
+      var base = ny ? null : finn(id);
+      var tittel = htmlTilTekst(lest.felt.tittel || (base && base.tittel)) || '(uten tittel)';
+      var hva = ny ? 'Nytt innlegg' : !base ? 'Innlegget finnes ikke lenger' : base._kladd ? 'Endring i skjult innlegg' : 'Endring i publisert innlegg';
+      var knapper = [];
+      if (ny || base) knapper.push(el('button', { klasse: 'knapp', type: 'button', tekst: 'Fortsett', 'aria-label': 'Fortsett på «' + tittel + '»',
+        paa: { click: function () { visSkjema(base, id); } } }));
+      knapper.push(el('button', { klasse: 'knapp knapp--stille knapp--fare', type: 'button', tekst: 'Forkast', 'aria-label': 'Forkast endringene i «' + tittel + '»',
+        paa: { click: function () {
+          if (!window.confirm('Forkaste endringene i «' + tittel + '»? De kan ikke hentes tilbake.')) return;
+          var u = lagU(id); u.forkast(); u.avslutt();
+          visListe('Endringene i «' + tittel + '» er forkastet.');
+        } } }));
+      rader.push(el('li', { klasse: 'utkast-rad' }, [
+        el('div', {}, [
+          el('h3', { tekst: tittel }),
+          el('p', { tekst: hva + ', sist endret ' + klokkeslett(lest.tid) + '. Ikke publisert.' })
+        ]),
+        el('div', { klasse: 'knapper' }, knapper)
+      ]));
+    });
+    if (!rader.length) return null;
+    return el('section', { klasse: 'utkast-boks', 'aria-labelledby': 'utkast-tittel' }, [
+      el('h2', { id: 'utkast-tittel', tekst: 'Ulagrede endringer' }),
+      el('p', { tekst: 'Dette ligger bare i denne fanen. Lukker du fanen, er det borte.' }),
+      el('ul', {}, rader)
+    ]);
+  }
+
+  // -------------------------------------------------------
   //  LISTE
   // -------------------------------------------------------
   function visListe(statusTekst) {
+    lukkSkjema();
     var valgFelt = feltAvType('valg');
     var ny = el('button', { klasse: 'stor', type: 'button', tekst: '+ ' + spec.ny, paa: { click: function () { visSkjema(null); } } });
     var rader = sorter(innlegg).map(function (p) {
@@ -382,6 +558,7 @@
       el('h1', { tekst: spec.tittel }),
       ny,
       nyMelding(),
+      utkastBoks(),
       rader.length ? el('ul', { klasse: 'liste' }, rader)
         : el('p', { tekst: 'Ingenting her ennå. Trykk på knappen over for å legge ut det første.' })
     ]);
@@ -394,7 +571,7 @@
     knapp.disabled = true;
     melding('Lagrer …');
     send('/api/save', { pin: pin, bilder: [], samling: { navn: navn, handling: 'oppdater', innlegg: kopi } }).then(function (res) {
-      if (res.status === 401) return loggUt('PIN-koden ble ikke godtatt. Logg inn på nytt.');
+      if (res.status === 401) return utlogget('PIN-koden ble ikke godtatt. Logg inn på nytt.');
       if (!res.ok) { knapp.disabled = false; melding('✗ ' + (res.j.error || 'Fikk ikke lagret.'), 'feil'); return; }
       erstatt(kopi);
       var sek = Math.round((res.j.rebuildMs || 50000) / 1000);
@@ -509,6 +686,7 @@
       y = Math.max(0, Math.min(100, Math.round(y)));
       utkast[nokkel] = x + '% ' + y + '%';
       tegn();
+      endret();
     }
     function fraPeker(e) {
       var r = hel.getBoundingClientRect();
@@ -534,7 +712,7 @@
       else return;
       e.preventDefault();
     });
-    midt.addEventListener('click', function () { delete utkast[nokkel]; tegn(); });
+    midt.addEventListener('click', function () { delete utkast[nokkel]; tegn(); endret(); });
 
     tegn();
     return { el: boks, tegn: tegn };
@@ -641,10 +819,29 @@
     return { flate: flate, el: el('div', { klasse: 'rik' }, [el('div', { klasse: 'rik__verktoy', role: 'toolbar', 'aria-label': 'Formatering' }, knapper), flate]) };
   }
 
-  function visSkjema(eksisterende) {
-    var utkast = eksisterende ? JSON.parse(JSON.stringify(eksisterende)) : { dato: iDag() };
+  // eksisterende: det lagrede innlegget, eller null for et nytt. id: utkastets
+  // id (slug, eller "ny:..." for et nytt). minne: skjemaets verdier slik de
+  // var i minnet, naar arbeidet tas opp igjen etter ny innlogging.
+  function visSkjema(eksisterende, id, minne) {
+    lukkSkjema();
+    id = eksisterende ? eksisterende.slug : (id || nyId());
+    var base = eksisterende ? JSON.parse(JSON.stringify(eksisterende)) : { dato: iDag() };
+    var utkast = minne || JSON.parse(JSON.stringify(base));
     var lesere = [];   // funksjoner som skriver feltverdiene inn i utkast
     var foersteInn = null;
+    var utkastStatus = el('p', { klasse: 'utkast-status', role: 'status' });
+    var u = lagU(id, function (status) {
+      utkastStatus.textContent = status === 'ulagret' ? 'Ulagrede endringer'
+        : status === 'lokal' ? 'Utkast lagret i denne fanen. Ikke publisert.'
+        : status === 'feil' ? 'Fikk ikke lagret utkastet i fanen. Publiser før du lukker siden.' : '';
+    });
+    var lest = u.les();
+    var merknader = [];
+    if (lest && lest.felt) {
+      if (!minne) merknader = ['Du fortsetter på endringer fra ' + klokkeslett(lest.tid) + ' som ikke er publisert.'].concat(gjenopprett(utkast, lest.felt, base));
+      u.gjenoppta(lest);
+    }
+    var sendt = lest && lest.felt && lest.felt._sendt;
 
     var felt = spec.felt.map(function (f) {
       var id = 'f-' + f.navn;
@@ -699,7 +896,8 @@
             forh.hidden = false;
             knapp.textContent = 'Bytt bilde';
             utsnitt.tegn();
-            melding('✓ Bildet er klart. Det lastes opp når du trykker Publiser.', 'ok');
+            endret();
+            melding('✓ Bildet er klart. Det lastes opp når du trykker Publiser. Bildet må velges på nytt hvis du laster siden på nytt.', 'ok');
           });
         });
         knapp.addEventListener('click', function () { fil.click(); });
@@ -716,7 +914,7 @@
             rutenett.appendChild(el('figure', {}, [
               el('img', { src: bildeSrc(url), alt: '' }),
               el('button', { type: 'button', tekst: 'Fjern', 'aria-label': 'Fjern bilde ' + (i + 1),
-                paa: { click: function () { utkast[f.navn].splice(i, 1); tegnGalleri(); } } })
+                paa: { click: function () { utkast[f.navn].splice(i, 1); tegnGalleri(); endret(); } } })
             ]));
           });
           leggTil.hidden = utkast[f.navn].length >= MAKS_GALLERI;
@@ -736,8 +934,9 @@
               if (igjen === 0) {
                 klare.forEach(function (u) { if (u) utkast[f.navn].push(u); });
                 tegnGalleri();
+                endret();
                 melding(valgte.length > plass ? 'Plass til ' + MAKS_GALLERI + ' bilder. De første er lagt til.'
-                  : '✓ Bildene er klare. De lastes opp når du trykker Publiser.', valgte.length > plass ? 'feil' : 'ok');
+                  : '✓ Bildene er klare. De lastes opp når du trykker Publiser. Bildene må velges på nytt hvis du laster siden på nytt.', valgte.length > plass ? 'feil' : 'ok');
               }
             });
           });
@@ -750,31 +949,116 @@
     });
 
     var kladd = el('input', { type: 'checkbox', checked: !!utkast._kladd });
-    var publiser = el('button', { klasse: 'stor', type: 'button', tekst: 'Publiser', paa: { click: function () {
+
+    function nyeBilder(alle) {
+      var ut = [];
+      spec.felt.forEach(function (f) {
+        var v = utkast[f.navn];
+        if (f.type === 'bilde' && v && ventende[v]) ut.push(v);
+        if (f.type === 'galleri' && Array.isArray(v)) v.forEach(function (x) { if (ventende[x]) ut.push(x); });
+      });
+      return alle ? ut : ut.length > 0;
+    }
+
+    // Skjemaet slik det staar, som endringer fra det lagrede innlegget.
+    function fang() {
       lesere.forEach(function (les) { les(); });
+      var naa = {};
+      spec.felt.forEach(function (f) {
+        var v = utkast[f.navn];
+        if (f.type === 'bilde') {
+          // Et nytt bilde er bare i minnet, og utsnittet hoerer til det.
+          if (v && ventende[v]) return;
+          naa[f.navn] = v || '';
+          naa[f.navn + '@pos'] = utkast[f.navn + '@pos'] || '';
+        } else if (f.type === 'galleri') {
+          naa[f.navn] = (v || []).filter(function (x) { return !ventende[x]; });
+        } else naa[f.navn] = v == null ? '' : v;
+      });
+      naa._kladd = kladd.checked;
+      if (nyeBilder()) naa._nyttBilde = true;
+      if (sendt) naa._sendt = sendt;
+      var har = u.felt(), k;
+      function lik(a, b) { return JSON.stringify(a == null ? '' : a) === JSON.stringify(b == null ? '' : b); }
+      for (k in naa) {
+        var b = k === '_kladd' ? !!base._kladd : base[k];
+        if (k !== '_sendt' && lik(naa[k], b)) { if (Object.prototype.hasOwnProperty.call(har, k)) u.fjernFelt(k); }
+        else if (!lik(naa[k], har[k])) u.endre(k, naa[k]);
+      }
+      for (k in har) if (!Object.prototype.hasOwnProperty.call(naa, k)) u.fjernFelt(k);
+    }
+
+    var skjema = {
+      u: u, id: id, fang: fang, harNyttBilde: function () { return nyeBilder(); },
+      // Et nytt innlegg ble sendt uten sikkert svar. Huskes i utkastet, saa
+      // neste forsoek ser etter det foerst (ingen duplikater).
+      settSendt: function (s) { if (!sendt) { sendt = s; fang(); } },
+      sendt: function () { return sendt; }
+    };
+
+    var publiser = el('button', { klasse: 'stor', type: 'button', tekst: 'Publiser', paa: { click: function () {
+      fang();
+      u.lagreNaa();
       utkast._kladd = kladd.checked;
-      lagre(utkast, eksisterende, publiser);
+      lagre(utkast, eksisterende, publiser, skjema);
     } } });
-    var avbryt = el('button', { klasse: 'knapp', type: 'button', tekst: 'Avbryt', paa: { click: function () { visListe(); } } });
+    var tilbake = el('button', { klasse: 'knapp', type: 'button', tekst: 'Tilbake til listen', paa: { click: function () { visListe(); } } });
 
     vis([
       el('h1', { tekst: eksisterende ? 'Rediger: ' + tittelAv(eksisterende) : spec.ny }),
       el('div', {}, felt),
       el('label', { klasse: 'avkryss' }, [kladd, 'Skjul fra nettsiden foreløpig']),
       nyMelding(),
-      el('div', { klasse: 'handlinger' }, [publiser, avbryt]),
+      utkastStatus,
+      el('div', { klasse: 'handlinger' }, [publiser, tilbake]),
       eksisterende ? el('div', { klasse: 'slett' }, [
         el('button', { klasse: 'knapp knapp--fare', type: 'button', tekst: 'Slett for godt',
           paa: { click: function (e) { slett(eksisterende, e.currentTarget); } } })
       ]) : null
     ]);
+    aktiv = skjema;
+    if (merknader.length) melding(merknader.join(' '), 'ok');
     if (foersteInn && !eksisterende) foersteInn.focus();
   }
 
-  function lagre(utkast, eksisterende, knapp) {
+  // Et nytt innlegg som ble sendt uten sikkert svar (tidsavbrudd, frakobling,
+  // 5xx), kan vaere lagret likevel. Finnes det nå, med tittelen som ble sendt
+  // og en slug som ikke fantes da, er det vaart.
+  function finnSendt(s) {
+    var rot = lagSlug(htmlTilTekst(s.tittel));
+    for (var i = 0; i < innlegg.length; i++) {
+      var p = innlegg[i];
+      if (!p || p.tittel !== s.tittel || s.kjente.indexOf(p.slug) !== -1) continue;
+      if (p.slug === rot || (p.slug.indexOf(rot + '-') === 0 && /^\d+$/.test(p.slug.slice(rot.length + 1)))) return p;
+    }
+    return null;
+  }
+
+  function lagre(utkast, eksisterende, knapp, skjema) {
     var tittel = htmlTilTekst(utkast.tittel);
     if (!tittel) { melding('✗ Skriv en tittel først.', 'feil'); return; }
+    if (!eksisterende && skjema.sendt()) {
+      knapp.disabled = true;
+      melding('Sjekker om innlegget ble lagret forrige gang …');
+      send('/api/save', { pin: pin, samling: { navn: navn, handling: 'les' } }).then(function (res) {
+        if (res.status === 401) { etterInnlogging = { id: skjema.id, utkast: utkast }; return utlogget('PIN-koden ble ikke godtatt. Logg inn på nytt. Det du skrev, er tatt vare på.'); }
+        knapp.disabled = false;
+        if (!res.ok) { melding('✗ ' + feiltekst(res), 'feil'); return; }
+        innlegg = res.j.innlegg || [];
+        var funnet = finnSendt(skjema.sendt());
+        if (funnet) utkast.slug = funnet.slug;
+        publiserNaa(utkast, funnet, knapp, skjema);
+      });
+      return;
+    }
+    publiserNaa(utkast, eksisterende, knapp, skjema);
+  }
+
+  function publiserNaa(utkast, eksisterende, knapp, skjema) {
+    var tittel = htmlTilTekst(utkast.tittel);
     if (!eksisterende) utkast.slug = lagSlug(tittel);
+    var kjente = innlegg.map(function (p) { return p && p.slug; });
+    var innsendt = skjema.u.innsendt();
 
     // Bare nye bilder som fortsatt er i bruk, reiser med.
     var brukt = [];
@@ -800,10 +1084,30 @@
       pin: pin, bilder: bilder,
       samling: { navn: navn, handling: eksisterende ? 'oppdater' : 'ny', innlegg: utkast }
     }).then(function (res) {
-      if (res.status === 401) return loggUt('PIN-koden ble ikke godtatt. Logg inn på nytt. Det du skrev, er ikke lagret.');
-      if (!res.ok) { knapp.disabled = false; melding('✗ ' + (res.j.error || 'Fikk ikke publisert.'), 'feil'); return; }
+      if (res.status === 401) {
+        etterInnlogging = { slug: eksisterende && eksisterende.slug, id: skjema.id, utkast: utkast };
+        return utlogget('PIN-koden ble ikke godtatt. Logg inn på nytt. Det du skrev, er tatt vare på.');
+      }
+      if (!res.ok) {
+        knapp.disabled = false;
+        if (!eksisterende && (res.status === 0 || res.status >= 500)) skjema.settSendt({ tittel: utkast.tittel, kjente: kjente });
+        melding('✗ ' + feiltekst(res), 'feil');
+        return;
+      }
       bilder.forEach(function (b) { delete ventende[b.sti.slice('static'.length)]; });
       if (res.j.slug) utkast.slug = res.j.slug;
+      // Rydd bare det som ble sendt. Det som ble skrevet mens lagringen gikk,
+      // blir staaende, for et nytt innlegg under den nye slugen.
+      var u = skjema.u;
+      u.bekreft(innsendt);
+      if (skjema.id !== utkast.slug && u.harUlagret()) {
+        var rest = u.felt();
+        delete rest._sendt;
+        u.forkast();
+        var flyttet = lagU(utkast.slug);
+        flyttet.endreMange(rest);
+        flyttet.avslutt();
+      }
       erstatt(utkast);
       visFerdig(utkast, res.j.rebuildMs, eksisterende ? 'endret' : 'ny');
     });
@@ -814,7 +1118,7 @@
     knapp.disabled = true;
     melding('Sletter …');
     send('/api/save', { pin: pin, samling: { navn: navn, handling: 'slett', slug: p.slug } }).then(function (res) {
-      if (res.status === 401) return loggUt('PIN-koden ble ikke godtatt. Logg inn på nytt.');
+      if (res.status === 401) return utlogget('PIN-koden ble ikke godtatt. Logg inn på nytt.');
       if (!res.ok) { knapp.disabled = false; melding('✗ ' + (res.j.error || 'Fikk ikke slettet.'), 'feil'); return; }
       innlegg = innlegg.filter(function (i) { return i && i.slug !== p.slug; });
       visFerdig(p, res.j.rebuildMs, 'slettet');
@@ -848,6 +1152,15 @@
       : '✓ Publisert';
     vis([el('div', { klasse: 'ferdig' }, [el('h1', { tekst: overskrift }), tekst, el('div', { klasse: 'knapper' }, knapper)])]);
   }
+
+  // Et nytt bilde finnes bare i minnet. Nettleseren spoer foer siden lukkes
+  // eller lastes paa nytt mens det ikke er publisert.
+  window.addEventListener('beforeunload', function (e) {
+    if (!aktiv || !aktiv.harNyttBilde()) return;
+    e.preventDefault();
+    e.returnValue = '';
+    return '';
+  });
 
   start();
 })();
