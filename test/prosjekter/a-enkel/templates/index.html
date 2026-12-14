@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testbakeriet Solstreif</title>
+<meta name="description" content="Syntetisk testside A for Oppskalert Admin.">
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/side.css">
+</head>
+<body data-page-key="index">
+<header><nav><a href="/">Testbakeriet Solstreif</a><a href="#tjenester">Tjenester</a></nav></header>
+<main>
+  <h1 data-edit="tittel">Ferskt brød hver morgen</h1>
+  <p data-edit="ingress">Et lite bakeri i en tenkt gate. Alt her er testdata.</p>
+  <p data-edit-ignore><span data-edit="telefon_etikett">Ring oss:</span> <a href="tel:+4700000000" data-edit="telefon">000 00 000</a></p>
+  <img data-edit-image="hero_bilde" src="/assets/bilde-1.svg" alt="Testbilde av disken" width="400" height="240">
+  <section id="tjenester">
+    <h2 data-edit="tjenester_tittel">Dette baker vi</h2>
+    <ul data-editable-list="tjenester">
+      <li class="kort" data-list-item><h3 data-list-field="navn">Grovbrød</h3><p data-list-field="tekst">Testtekst om grovbrød.</p></li>
+      <li class="kort" data-list-item><h3 data-list-field="navn">Kanelsnurr</h3><p data-list-field="tekst">Testtekst om kanelsnurr.</p></li>
+      <li class="kort" data-list-item><h3 data-list-field="navn">Surdeig</h3><p data-list-field="tekst">Testtekst om surdeig.</p></li>
+    </ul>
+  </section>
+</main>
+<footer>
+  <p class="footer__credit">Testside laget for Oppskalert Admin 2.0</p>
+  <a href="/?edit" class="footer__admin-link" data-admin-login>Logg inn</a>
+</footer>
+<script src="/admin/edit.js" defer></script>
+</body></html>

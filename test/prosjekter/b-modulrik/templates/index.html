@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testkomiker Kari Prøve | Forsiden</title>
+<meta name="description" content="Syntetisk testside B med panel.">
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/side.css">
+</head>
+<body data-page-key="index">
+<header><nav><a href="/">Kari Prøve</a><a href="/en">English</a></nav></header>
+<main>
+  <h1 data-edit="tittel">Humor for testformål</h1>
+  <p data-edit-ignore><span data-edit="antall_show" data-panel="Nøkkeltall" data-panel-etikett="Antall show">120</span> <span data-edit="antall_show_tekst">show spilt</span></p>
+  <section id="show">
+    <h2 data-edit="show_tittel">Kommende show</h2>
+    <ul data-editable-list="show" data-panel="Show" data-panel-etikett="Show i Norge">
+      <li class="kort" data-list-item>
+        <time data-list-field="dato" data-panel-type="dato" data-panel-etikett="Dato">2030-03-14</time>
+        <h3 data-list-field="navn" data-panel-etikett="Navn på showet"> Testshow i Tenkeby</h3>
+        <p data-list-field="sted" data-panel-etikett="Sted">Prøvescenen</p>
+        <a data-list-href="billett" data-panel-type="lenke" data-panel-etikett="Billettlenke" href="https://example.com/billett">Billetter</a>
+      </li>
+      <li class="kort" data-list-item>
+        <time data-list-field="dato" data-panel-type="dato" data-panel-etikett="Dato">2030-05-02</time>
+        <h3 data-list-field="navn" data-panel-etikett="Navn på showet"> Vårshow i Prøvdal</h3>
+        <p data-list-field="sted" data-panel-etikett="Sted">Huset for tester</p>
+        <a data-list-href="billett" data-panel-type="lenke" data-panel-etikett="Billettlenke" href="https://example.com/billett2">Billetter</a>
+      </li>
+    </ul>
+    <h2 data-edit="turne_tittel">Turné</h2>
+    <ul data-editable-list="turne" data-panel="Show" data-panel-etikett="Turné" data-panel-rekke="2">
+      <li class="kort" data-list-item><h3 data-list-field="navn">Testturné Nord</h3><p data-list-field="sted">Fem tenkte byer</p></li>
+    </ul>
+  </section>
+  <section id="logoer">
+    <h2 data-edit="logo_tittel">Booket av blant andre</h2>
+    <ul class="logoer" data-editable-list="logoer" data-panel="Logoer" data-panel-rekke="3">
+      <li data-list-item><img data-list-image-field="logo" data-panel-type="logo" data-panel-etikett="Logo" src="/assets/bilde-2.svg" alt="Testfirma 1" width="120" height="72"></li>
+      <li data-list-item><img data-list-image-field="logo" data-panel-type="logo" data-panel-etikett="Logo" src="/assets/bilde-3.svg" alt="Testfirma 2" width="120" height="72"></li>
+    </ul>
+  </section>
+  <section id="omtaler">
+    <h2 data-edit="omtaler_tittel">Det sier de</h2>
+    <ul data-editable-list="omtaler" data-panel-omtaler>
+      <li class="kort" data-list-item><p data-list-field="tekst">«Testomtale som aldri er skrevet av noen.»</p><p data-list-field="fra">Test Testesen, Prøvefirma</p></li>
+    </ul>
+  </section>
+  <form data-panel-nyhetsbrev action="/api/nyhetsbrev" method="post">
+    <label for="epost" data-edit="nyhetsbrev_etikett">Få nyhetsbrev</label>
+    <input id="epost" name="epost" type="email">
+    <button type="submit">Meld meg på</button>
+  </form>
+</main>
+<footer>
+  <p class="footer__credit">Testside laget for Oppskalert Admin 2.0</p>
+  <a href="/?edit" class="footer__admin-link" data-admin-login>Logg inn</a>
+</footer>
+<script src="/admin/edit.js" defer></script>
+</body></html>

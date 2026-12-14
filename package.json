@@ -37,9 +37,13 @@
     "README.md"
   ],
   "scripts": {
-    "test": "node --test test/**/*.test.mjs"
+    "test": "node --test test/**/*.test.mjs",
+    "test:nettleser": "node --test --test-concurrency=1 test/nettleser/*.nett.mjs"
   },
   "dependencies": {
     "node-html-parser": "^6.1.13"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
   }
 }

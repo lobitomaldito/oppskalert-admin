@@ -1,0 +1,1 @@
+{ "name": "testside-a-enkel", "private": true, "type": "module", "dependencies": { "oppskalert-admin": "file:../../.." } }

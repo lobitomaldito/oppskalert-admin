@@ -1,0 +1,1 @@
+{ "name": "testside-c-samling", "private": true, "type": "module", "dependencies": { "oppskalert-admin": "file:../../.." } }

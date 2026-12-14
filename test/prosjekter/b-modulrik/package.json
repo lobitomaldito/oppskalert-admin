@@ -1,0 +1,1 @@
+{ "name": "testside-b-modulrik", "private": true, "type": "module", "dependencies": { "oppskalert-admin": "file:../../.." } }

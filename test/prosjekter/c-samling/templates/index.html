@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testforeningen Aktuelt | Forsiden</title>
+<meta name="description" content="Syntetisk testside C med samling.">
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/side.css">
+</head>
+<body data-page-key="index">
+<header><nav><a href="/">Testforeningen</a></nav></header>
+<main>
+  <h1 data-edit="tittel">Nytt fra testforeningen</h1>
+  <h2 data-edit="aktuelt_tittel">Aktuelt</h2>
+  <div data-samling="aktuelt" data-samling-ny="Skriv nytt innlegg" data-samling-tittel="Aktuelt">
+    <article class="kort" data-list-item>
+      <a data-samling-lenke href="/aktuelt/">
+        <img data-list-image-field="bilde" src="/assets/bilde-1.svg" alt="" width="400" height="240">
+        <h3 data-list-field="tittel">Tittel</h3>
+      </a>
+      <p data-list-field="ingress">Ingress</p>
+    </article>
+  </div>
+</main>
+<footer>
+  <p class="footer__credit">Testside laget for Oppskalert Admin 2.0</p>
+  <a href="/?edit" class="footer__admin-link" data-admin-login>Logg inn</a>
+</footer>
+<script src="/admin/edit.js" defer></script>
+<script src="/admin/skjema.js" defer></script>
+</body></html>

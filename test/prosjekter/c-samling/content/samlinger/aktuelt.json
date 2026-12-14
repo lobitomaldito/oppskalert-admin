@@ -1,0 +1,5 @@
+[
+  { "slug": "testdugnad-i-mars", "tittel": "Testdugnad i mars", "ingress": "Et oppdiktet innlegg.", "brodtekst": "<p>Brødtekst med testdata.</p>", "bilde": "/assets/bilde-2.svg", "dato": "2026-03-01", "_kladd": false },
+  { "slug": "arsmote-for-testere", "tittel": "Årsmøte for testere", "ingress": "Et annet oppdiktet innlegg.", "brodtekst": "<p>Mer testtekst.</p>", "bilde": "/assets/bilde-3.svg", "dato": "2026-02-10", "_kladd": false },
+  { "slug": "kladd-om-sommerfest", "tittel": "Kladd om sommerfest", "ingress": "Ikke publisert ennå.", "brodtekst": "<p>Kladdetekst.</p>", "bilde": "/assets/bilde-1.svg", "dato": "2026-06-01", "_kladd": true }
+]
