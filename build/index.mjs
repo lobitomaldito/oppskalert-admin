@@ -9,6 +9,7 @@ import { lagOppslag } from './mirror.mjs';
 import { bakeTekst, bakeBilder, bakeLister, settStilProp, settFokuspunkt } from './bake.mjs';
 import { lesSamlinger, synlige, slugErGyldig } from './samling.mjs';
 import { bakInnleggside, lagSkjema, renTekst } from './innleggside.mjs';
+import { blobSha, MANGLER } from '../api/_git.mjs';
 
 const EDITOR = fileURLToPath(new URL('../editor/', import.meta.url));
 
@@ -331,6 +332,22 @@ export function build(config = {}) {
   if (Object.keys(skjema).length) {
     writeFileSync(join(DIST, 'admin', 'samlinger.json'), JSON.stringify(skjema, null, 2));
   }
+
+  // Revisjonen (Git sin blob-sha) for innholdet hver side ble bygget fra.
+  // Direkteredigering sender den med ved publisering, saa en side bygget fra
+  // utdatert innhold oppdages i stedet for aa overskrive nyere publiseringer.
+  // Ligger under /admin/ og inneholder bare sjekksummer, aldri innhold.
+  const revisjon = (f) => (existsSync(f) ? blobSha(readFileSync(f, 'utf8')) : MANGLER);
+  const revisjoner = {};
+  for (const fil of readdirSync(TPL)) {
+    if (!fil.endsWith('.html') || fil.startsWith('_')) continue;
+    const side = fil.slice(0, -5);
+    revisjoner[`content/${side}.json`] = revisjon(join(INNHOLD, `${side}.json`));
+  }
+  for (const navn of Object.keys(samlinger)) {
+    revisjoner[`content/samlinger/${navn}.json`] = revisjon(join(rot, 'content', 'samlinger', `${navn}.json`));
+  }
+  writeFileSync(join(DIST, 'admin', 'revisjoner.json'), JSON.stringify(revisjoner, null, 2));
 
   // Etter alle innleggssidene er skrevet, saa sitemap-en teller faktisk
   // bygde stier og ikke bare content/samlinger/-JSON-en (et innlegg med

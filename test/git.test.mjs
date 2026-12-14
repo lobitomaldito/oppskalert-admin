@@ -69,7 +69,7 @@ test('refen flyttes til det nye commit-et helt til slutt', async () => {
   const siste = kall[kall.length - 1];
   assert.equal(siste.metode, 'PATCH');
   assert.match(siste.url, /git\/refs\/heads\/main$/);
-  assert.deepEqual(siste.kropp, { sha: 'COMMIT1' });
+  assert.deepEqual(siste.kropp, { sha: 'COMMIT1', force: false });
 });
 
 test('en feil fra GitHub kastes med status og utdrag', async () => {

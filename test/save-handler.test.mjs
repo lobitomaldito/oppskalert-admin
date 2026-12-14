@@ -105,16 +105,16 @@ test('les-side henter content/<side>.json fra GitHub og krever PIN', async () =>
   const urler = [];
   globalThis.fetch = async (url) => {
     urler.push(String(url));
-    if (String(url).includes('content/finnes.json')) return new Response(JSON.stringify({ content: Buffer.from('{"show":[1]}').toString('base64') }));
+    if (String(url).includes('content/finnes.json')) return new Response(JSON.stringify({ sha: 'a'.repeat(40), content: Buffer.from('{"show":[1]}').toString('base64') }));
     return new Response('{}', { status: 404 });
   };
   try {
     const feil = lagRes(); await save(lagReq({ pin: 'feil', les: 'finnes' }), feil);
     assert.equal(feil.kode, 401);
     const ok = lagRes(); await save(lagReq({ pin: 'hemmelig', les: 'finnes' }), ok);
-    assert.deepEqual([ok.kode, ok.kropp], [200, { ok: true, innhold: { show: [1] } }]);
+    assert.deepEqual([ok.kode, ok.kropp], [200, { ok: true, innhold: { show: [1] }, revisjon: 'a'.repeat(40) }]);
     const tom = lagRes(); await save(lagReq({ pin: 'hemmelig', les: 'ny-side' }), tom);
-    assert.deepEqual(tom.kropp, { ok: true, innhold: {} });
+    assert.deepEqual(tom.kropp, { ok: true, innhold: {}, revisjon: 'mangler' });
     const ugyldig = lagRes(); await save(lagReq({ pin: 'hemmelig', les: '../hemmelig' }), ugyldig);
     assert.equal(ugyldig.kode, 400);
     assert.equal(urler.length, 2);

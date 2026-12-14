@@ -1,7 +1,8 @@
 // Publisering: innhold og eventuelle nye bilder i ETT commit.
 // Vercel bygger, og besoekende faar ren statisk HTML.
 import { checkPin } from './_rateLimit.mjs';
-import { commitFiler, lesFil } from './_git.mjs';
+import { commitFiler, lesHode, lesFilMedRevisjon, lesRevisjon, blobSha } from './_git.mjs';
+import { gyldigeRevisjoner, konfliktSide, konfliktSamling } from './_revisjon.mjs';
 import { trygStI, trygSidenavn, MAKS_PAYLOAD } from './_stier.mjs';
 import { behandle } from './_samling.mjs';
 import { slugErGyldig } from '../build/samling.mjs';
@@ -22,8 +23,8 @@ export default async function handler(req, res) {
     const { GITHUB_REPO: repo, GITHUB_TOKEN: token, GITHUB_BRANCH: branch = 'main' } = process.env;
     if (!repo || !token) return res.status(500).json({ ok: false, error: 'Mangler GITHUB_REPO eller GITHUB_TOKEN på serveren.' });
     try {
-      const innhold = await lesFil({ repo, branch, token, sti: `content/${sidenavn}.json` });
-      return res.status(200).json({ ok: true, innhold: innhold || {} });
+      const { innhold, revisjon } = await lesFilMedRevisjon({ repo, ref: branch, token, sti: `content/${sidenavn}.json` });
+      return res.status(200).json({ ok: true, innhold: innhold || {}, revisjon });
     } catch (e) {
       return res.status(502).json({ ok: false, error: `Fikk ikke hentet innholdet fra GitHub. Proev igjen om litt. Teknisk: ${String(e.message || e).slice(0, 120)}` });
     }
@@ -45,6 +46,11 @@ export default async function handler(req, res) {
   const token = process.env.GITHUB_TOKEN;
   const branch = process.env.GITHUB_BRANCH || 'main';
   if (!repo || !token) return res.status(500).json({ ok: false, error: 'Mangler GITHUB_REPO eller GITHUB_TOKEN på serveren.' });
+
+  // Revisjonene innholdet bygde paa (nye klienter). Eldre klienter sender
+  // ingen og faar dagens oppfoersel: felt for felt, siste skriving vinner.
+  const revisjoner = gyldigeRevisjoner(req.body.revisjoner);
+  if (!revisjoner) return res.status(400).json({ ok: false, error: 'Ugyldige revisjoner.' });
 
   if (!Array.isArray(bilder)) {
     return res.status(400).json({ ok: false, error: 'Feltet bilder maa vaere en liste.' });
@@ -93,11 +99,11 @@ export default async function handler(req, res) {
   // trenger aa ligge aapent i dist/.
   if (harSamling && samling.handling === 'les') {
     try {
-      const naa = await lesFil({ repo, branch, token, sti: samlingSti });
+      const { innhold: naa, revisjon } = await lesFilMedRevisjon({ repo, ref: branch, token, sti: samlingSti });
       if (naa !== null && !Array.isArray(naa)) {
         return res.status(500).json({ ok: false, error: 'Samlingsfila paa GitHub er ikke en liste. Rett den manuelt paa GitHub foerst.' });
       }
-      return res.status(200).json({ ok: true, innlegg: naa || [] });
+      return res.status(200).json({ ok: true, innlegg: naa || [], revisjon });
     } catch (e) {
       return res.status(502).json({ ok: false, error: `Fikk ikke hentet innleggene fra GitHub. Proev igjen om litt. Teknisk: ${String(e.message || e).slice(0, 120)}` });
     }
@@ -140,56 +146,136 @@ export default async function handler(req, res) {
     oppdateringer.push({ sti: `content/${sidenavn}.json`, edits });
   }
 
+  const bildefiler = filer.slice();
   try {
-    // Lesingen ligger INNE i try. Kaster den (403, 500, oedelagt fil), skal
-    // publiseringen avbrytes, ikke fortsette med et tomt utgangspunkt som
-    // ville slettet alt klienten ikke rorte i denne runden. De to filene er
-    // uavhengige GitHub-kall, saa de leses parallelt: sekvensielt kostet hver
-    // samlings-publisering en dobbel tur-retur til GitHub.
-    const [naaSamling, ...naaSider] = await Promise.all([
-      samlingSti ? lesFil({ repo, branch, token, sti: samlingSti }) : Promise.resolve(null),
-      ...oppdateringer.map((o) => lesFil({ repo, branch, token, sti: o.sti }))
-    ]);
-    oppdateringer.forEach((o, i) => filer.push({ sti: o.sti, innhold: JSON.stringify({ ...(naaSider[i] || {}), ...o.edits }, null, 2) }));
-    let resultat = null;
+    // Alt leses fra ETT grenhode, og commiten bygges paa det samme hodet. Har
+    // noen andre publisert imellom, flyttes ikke grenen (ikke-ff), og hele
+    // runden tas paa nytt fra det nye hodet. Slik blir en samtidig publisering
+    // aldri stille overskrevet. Lesingen ligger INNE i try: kaster den (403,
+    // 500, oedelagt fil), avbrytes publiseringen i stedet for aa fortsette fra
+    // et tomt utgangspunkt som ville slettet det klienten ikke rorte.
+    for (let forsok = 1; ; forsok++) {
+      const hode = await lesHode({ repo, branch, token });
+      const [naaSamling, ...naaSider] = await Promise.all([
+        samlingSti ? lesFilMedRevisjon({ repo, ref: hode, token, sti: samlingSti }) : Promise.resolve(null),
+        ...oppdateringer.map((o) => lesFilMedRevisjon({ repo, ref: hode, token, sti: o.sti }))
+      ]);
 
-    if (samlingSti) {
-      // lesFil() gir null naar fila ikke finnes enda (riktig: foerste innlegg
-      // i en ny samling), men kaster aldri paa gyldig-JSON-som-ikke-er-en-liste
-      // (f.eks. en "{}" noen har lagt inn for haand paa GitHub). Den formen
-      // maa avvises her, ikke stilltiende behandles som tom: flett() sin egen
-      // Array.isArray-sjekk er ment for "finnes ikke enda", ikke for "finnes,
-      // men er oedelagt", og de to skal ikke gi samme utfall.
-      if (naaSamling !== null && !Array.isArray(naaSamling)) {
+      if (naaSamling && naaSamling.innhold !== null && !Array.isArray(naaSamling.innhold)) {
+        // lesFil gir null naar fila ikke finnes enda (foerste innlegg), men
+        // en "{}" lagt inn for haand paa GitHub maa avvises, ikke behandles
+        // som tom: da ville de andre innleggene blitt slettet.
         return res.status(500).json({
           ok: false,
           error: 'Samlingsfila paa GitHub er ikke en liste. Publiseringen ble avbrutt for aa ikke slette de andre innleggene. Rett fila manuelt paa GitHub foerst.'
         });
       }
-      resultat = behandle(naaSamling, samling);
-      if (resultat.feil) return res.status(resultat.feil.status).json({ ok: false, error: resultat.feil.melding });
-      filer.push({ sti: samlingSti, innhold: JSON.stringify(resultat.liste, null, 2) });
-    }
 
-    const HANDLING = { ny: 'nytt innlegg', oppdater: 'endret', slett: 'slettet', utsnitt: 'nytt utsnitt paa' };
-    const { sha } = await commitFiler({
-      repo, branch, token,
-      melding: resultat
-        ? `${samling.navn}: ${HANDLING[samling.handling || 'ny']} ${resultat.slug}${bilder.length ? ` og ${bilder.length} bilde(r)` : ''} (admin)`
-        : `Innhold: ${harSider ? Object.keys(sider).join(', ') : page}${bilder.length ? ` og ${bilder.length} bilde(r)` : ''} (admin)`,
-      filer
-    });
-    return res.status(200).json({
-      ok: true,
-      sha,
-      slug: resultat ? resultat.slug : undefined,
-      // Tid fra push til endringen er ute. Standardverdien er et anslag.
-      // Kjør `oppskalert-admin tid` paa prosjektet og sett den maalte verdien
-      // i ADMIN_REBUILD_MS. En nedtelling som gaar ut foer siden er klar leser
-      // som en feil, og klienten trykker Publiser en gang til.
-      rebuildMs: Number(process.env.ADMIN_REBUILD_MS) || 50000,
-      note: 'Committet. Vercel bygger og deployer.'
-    });
+      // Konfliktsjekk for filer klienten oppga revisjon for.
+      const konflikter = [];
+      let allerede = null;
+      const grunnFor = async (sti, naa) => {
+        const forventet = revisjoner[sti];
+        if (forventet === undefined || forventet === naa.revisjon) return { endret: false };
+        try {
+          return { endret: true, grunn: await lesRevisjon({ repo, token, revisjon: forventet }) };
+        } catch (e) {
+          return { endret: true, ukjent: true };
+        }
+      };
+      for (let i = 0; i < oppdateringer.length; i++) {
+        const o = oppdateringer[i];
+        const g = await grunnFor(o.sti, naaSider[i]);
+        if (!g.endret) continue;
+        const nokler = g.ukjent ? Object.keys(o.edits) : konfliktSide(g.grunn, naaSider[i].innhold, o.edits);
+        if (nokler.length) {
+          const naa = naaSider[i].innhold || {};
+          konflikter.push({ fil: o.sti, nokler, naa: Object.fromEntries(nokler.map((k) => [k, naa[k] === undefined ? null : naa[k]])) });
+        }
+      }
+      if (samlingSti) {
+        const g = await grunnFor(samlingSti, naaSamling);
+        if (g.endret) {
+          const k = g.ukjent ? { nokler: [samling.slug || (samling.innlegg && samling.innlegg.slug)], allerede: null }
+            : konfliktSamling(g.grunn, naaSamling.innhold, samling);
+          allerede = k.allerede;
+          if (k.nokler.length) {
+            const liste = Array.isArray(naaSamling.innhold) ? naaSamling.innhold : [];
+            konflikter.push({ fil: samlingSti, nokler: k.nokler, naa: Object.fromEntries(k.nokler.map((sl) => [sl, liste.find((p) => p && p.slug === sl) || null])) });
+          }
+        }
+      }
+      const naaRevisjoner = {};
+      oppdateringer.forEach((o, i) => { naaRevisjoner[o.sti] = naaSider[i].revisjon; });
+      if (samlingSti) naaRevisjoner[samlingSti] = naaSamling.revisjon;
+      if (konflikter.length) {
+        return res.status(409).json({
+          ok: false,
+          konflikt: true,
+          error: 'Noen har publisert endringer i det samme etter at du åpnet siden. Ingenting er lagret. Velg hva du vil beholde, og publiser igjen.',
+          konflikter,
+          revisjoner: naaRevisjoner
+        });
+      }
+      // Nytt forsoek etter et svar som ble borte: endringen ligger der allerede.
+      if (allerede && !oppdateringer.length && !bildefiler.length) {
+        return res.status(200).json({ ok: true, sha: null, slug: allerede, allerede: true, revisjoner: naaRevisjoner,
+          rebuildMs: Number(process.env.ADMIN_REBUILD_MS) || 50000, note: 'Dette var allerede publisert.' });
+      }
+
+      filer.length = 0;
+      filer.push(...bildefiler);
+      const nyeRevisjoner = {};
+      oppdateringer.forEach((o, i) => {
+        const innhold = JSON.stringify({ ...(naaSider[i].innhold || {}), ...o.edits }, null, 2);
+        filer.push({ sti: o.sti, innhold });
+        nyeRevisjoner[o.sti] = blobSha(innhold);
+      });
+      let resultat = null;
+      if (samlingSti) {
+        if (allerede) {
+          resultat = { slug: allerede, liste: naaSamling.innhold };
+        } else {
+          resultat = behandle(naaSamling.innhold, samling);
+          if (resultat.feil) return res.status(resultat.feil.status).json({ ok: false, error: resultat.feil.melding });
+          const innhold = JSON.stringify(resultat.liste, null, 2);
+          filer.push({ sti: samlingSti, innhold });
+          nyeRevisjoner[samlingSti] = blobSha(innhold);
+        }
+      }
+
+      const HANDLING = { ny: 'nytt innlegg', oppdater: 'endret', slett: 'slettet', utsnitt: 'nytt utsnitt paa' };
+      let sha;
+      try {
+        ({ sha } = await commitFiler({
+          repo, branch, token, forelder: hode,
+          melding: resultat
+            ? `${samling.navn}: ${HANDLING[samling.handling || 'ny']} ${resultat.slug}${bilder.length ? ` og ${bilder.length} bilde(r)` : ''} (admin)`
+            : `Innhold: ${harSider ? Object.keys(sider).join(', ') : page}${bilder.length ? ` og ${bilder.length} bilde(r)` : ''} (admin)`,
+          filer
+        }));
+      } catch (e) {
+        // Grenen flyttet seg mens vi skrev. Les paa nytt og sjekk igjen.
+        if (e.kode === 'ikke-ff' && forsok < 3) continue;
+        if (e.kode === 'ikke-ff') {
+          return res.status(409).json({ ok: false, konflikt: true, konflikter: [], revisjoner: naaRevisjoner,
+            error: 'Siden ble endret flere ganger mens vi publiserte. Ingenting er lagret. Prøv Publiser igjen.' });
+        }
+        throw e;
+      }
+      return res.status(200).json({
+        ok: true,
+        sha,
+        slug: resultat ? resultat.slug : undefined,
+        revisjoner: { ...naaRevisjoner, ...nyeRevisjoner },
+        // Tid fra push til endringen er ute. Standardverdien er et anslag.
+        // Kjør `oppskalert-admin tid` paa prosjektet og sett den maalte verdien
+        // i ADMIN_REBUILD_MS. En nedtelling som gaar ut foer siden er klar leser
+        // som en feil, og klienten trykker Publiser en gang til.
+        rebuildMs: Number(process.env.ADMIN_REBUILD_MS) || 50000,
+        note: 'Committet. Vercel bygger og deployer.'
+      });
+    }
   } catch (e) {
     return res.status(502).json({
       ok: false,

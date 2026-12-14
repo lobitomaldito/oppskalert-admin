@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { writeFileSync, readFileSync, mkdirSync, existsSync, appendFileSync } from 'node:fs';
+import { writeFileSync, readFileSync, mkdirSync, existsSync, appendFileSync, readdirSync } from 'node:fs';
 import { join, extname, sep } from 'node:path';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -10,6 +10,8 @@ import { trygStI, trygSidenavn } from '../api/_stier.mjs';
 import { checkPin } from '../api/_rateLimit.mjs';
 import { kjor as kjorDoctor } from '../doctor/index.mjs';
 import { behandle } from '../api/_samling.mjs';
+import { blobSha, MANGLER } from '../api/_git.mjs';
+import { gyldigeRevisjoner, konfliktSide, konfliktSamling } from '../api/_revisjon.mjs';
 import { slugErGyldig } from '../build/samling.mjs';
 import { lesProsjekt } from './_les-prosjekt.mjs';
 import { lesToken } from './_skall.mjs';
@@ -177,6 +179,22 @@ function dev() {
   // Omtaler fra /tilbakemelding lever bare i minnet her. I produksjon ligger de i Supabase.
   const omtaler = [];
   const pameldte = [];
+  // Revisjoner som i produksjon: Git sin blob-sha for fila. Tidligere
+  // versjoner huskes i minnet, saa en konflikt kan sammenlignes med grunnlaget
+  // klienten saa. En revisjon fra foer serveren startet er ukjent, og da
+  // regnes alle klientens felt som i konflikt, som i api/save.js.
+  const versjoner = new Map();
+  const lesMedRevisjon = (f) => {
+    if (!existsSync(f)) return { tekst: null, revisjon: MANGLER };
+    const tekst = readFileSync(f, 'utf8');
+    const revisjon = blobSha(tekst);
+    versjoner.set(revisjon, tekst);
+    return { tekst, revisjon };
+  };
+  for (const mappe of [join(rot, 'content'), join(rot, 'content', 'samlinger')]) {
+    if (existsSync(mappe)) readdirSync(mappe).filter((f) => f.endsWith('.json')).forEach((f) => lesMedRevisjon(join(mappe, f)));
+  }
+  const grunnlag = (revisjon) => (revisjon === MANGLER ? { innhold: null } : versjoner.has(revisjon) ? { innhold: JSON.parse(versjoner.get(revisjon)) } : { ukjent: true });
 
   createServer((req, res) => {
     const svar = (kode, kropp) => {
@@ -265,8 +283,8 @@ function dev() {
         if (kropp.les !== undefined) {
           const n = trygSidenavn(kropp.les);
           if (!n || n !== kropp.les) return svar(400, { ok: false, error: 'Ugyldig sidenavn.' });
-          const f = join(rot, 'content', `${n}.json`);
-          return svar(200, { ok: true, innhold: existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {} });
+          const { tekst, revisjon } = lesMedRevisjon(join(rot, 'content', `${n}.json`));
+          return svar(200, { ok: true, innhold: tekst === null ? {} : JSON.parse(tekst), revisjon });
         }
         const sider = kropp.sider && typeof kropp.sider === 'object' ? kropp.sider : null;
         if (sider && Object.keys(sider).some((n) => trygSidenavn(n) !== n)) return svar(400, { ok: false, error: 'Ugyldige sider.' });
@@ -284,13 +302,60 @@ function dev() {
           if (!slugErGyldig(samling.navn)) return svar(400, { ok: false, error: 'Ugyldig navn på samlingen.' });
           samlingSti = join(rot, 'content/samlinger', `${samling.navn}.json`);
         }
-        const naaSamling = samlingSti && existsSync(samlingSti) ? JSON.parse(readFileSync(samlingSti, 'utf8')) : null;
+        const revisjoner = gyldigeRevisjoner(kropp.revisjoner);
+        if (!revisjoner) return svar(400, { ok: false, error: 'Ugyldige revisjoner.' });
+        const samlingLest = samlingSti ? lesMedRevisjon(samlingSti) : null;
+        const naaSamling = samlingLest && samlingLest.tekst !== null ? JSON.parse(samlingLest.tekst) : null;
         if (naaSamling !== null && !Array.isArray(naaSamling)) {
           return svar(500, { ok: false, error: 'Samlingsfila paa disk er ikke en liste. Rett den manuelt foerst.' });
         }
-        const resultat = harSamling ? behandle(naaSamling, samling) : null;
+        if (harSamling && samling.handling === 'les') return svar(200, { ok: true, innlegg: naaSamling || [], revisjon: samlingLest.revisjon });
+
+        // Samme konfliktsjekk som api/save.js, foer noe skrives.
+        const sideEndringer = [];
+        if (kropp.page && kropp.edits && (!harSamling || Object.keys(kropp.edits).length > 0)) {
+          const sidenavn = trygSidenavn(kropp.page);
+          if (!sidenavn) return svar(400, { ok: false, error: 'Ugyldig sidenavn.' });
+          sideEndringer.push({ navn: sidenavn, edits: kropp.edits });
+        }
+        for (const [n, e] of Object.entries(sider || {})) sideEndringer.push({ navn: n, edits: e });
+        const konflikter = [];
+        const naaRevisjoner = {};
+        const lest = sideEndringer.map((o) => {
+          const l = lesMedRevisjon(join(rot, 'content', `${o.navn}.json`));
+          const sti = `content/${o.navn}.json`;
+          naaRevisjoner[sti] = l.revisjon;
+          const naa = l.tekst === null ? {} : JSON.parse(l.tekst);
+          const forventet = revisjoner[sti];
+          if (forventet !== undefined && forventet !== l.revisjon) {
+            const g = grunnlag(forventet);
+            const nokler = g.ukjent ? Object.keys(o.edits) : konfliktSide(g.innhold, naa, o.edits);
+            if (nokler.length) konflikter.push({ fil: sti, nokler, naa: Object.fromEntries(nokler.map((k) => [k, naa[k] === undefined ? null : naa[k]])) });
+          }
+          return naa;
+        });
+        let allerede = null;
+        if (samlingSti) {
+          const sti = `content/samlinger/${samling.navn}.json`;
+          naaRevisjoner[sti] = samlingLest.revisjon;
+          const forventet = revisjoner[sti];
+          if (forventet !== undefined && forventet !== samlingLest.revisjon) {
+            const g = grunnlag(forventet);
+            const k = g.ukjent ? { nokler: [samling.slug || (samling.innlegg && samling.innlegg.slug)], allerede: null } : konfliktSamling(g.innhold, naaSamling, samling);
+            allerede = k.allerede;
+            if (k.nokler.length) konflikter.push({ fil: sti, nokler: k.nokler, naa: Object.fromEntries(k.nokler.map((sl) => [sl, (naaSamling || []).find((p) => p && p.slug === sl) || null])) });
+          }
+        }
+        if (konflikter.length) {
+          return svar(409, { ok: false, konflikt: true, konflikter, revisjoner: naaRevisjoner,
+            error: 'Noen har publisert endringer i det samme etter at du åpnet siden. Ingenting er lagret. Velg hva du vil beholde, og publiser igjen.' });
+        }
+        if (allerede && !sideEndringer.length && !(kropp.bilder || []).length) {
+          return svar(200, { ok: true, sha: null, slug: allerede, allerede: true, revisjoner: naaRevisjoner, rebuildMs: 400, note: 'Dette var allerede publisert.' });
+        }
+
+        const resultat = harSamling && !allerede ? behandle(naaSamling, samling) : (allerede ? { slug: allerede } : null);
         if (resultat && resultat.feil) return svar(resultat.feil.status, { ok: false, error: resultat.feil.melding });
-        if (resultat && !resultat.skriv) return svar(200, { ok: true, innlegg: resultat.liste });
 
         for (const b of kropp.bilder || []) {
           const trygg = trygStI(b.sti);
@@ -299,29 +364,25 @@ function dev() {
           writeFileSync(join(rot, trygg), Buffer.from(String(b.data).split(',').pop(), 'base64'));
         }
 
-        if (kropp.page && kropp.edits && (!harSamling || Object.keys(kropp.edits).length > 0)) {
-          const sidenavn = trygSidenavn(kropp.page);
-          if (!sidenavn) return svar(400, { ok: false, error: 'Ugyldig sidenavn.' });
+        const nyeRevisjoner = {};
+        sideEndringer.forEach((o, i) => {
           mkdirSync(join(rot, 'content'), { recursive: true });
-          const f = join(rot, 'content', `${sidenavn}.json`);
-          const naa = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
-          writeFileSync(f, JSON.stringify({ ...naa, ...kropp.edits }, null, 2));
-        }
+          const tekst = JSON.stringify({ ...lest[i], ...o.edits }, null, 2);
+          writeFileSync(join(rot, 'content', `${o.navn}.json`), tekst);
+          nyeRevisjoner[`content/${o.navn}.json`] = blobSha(tekst);
+          versjoner.set(blobSha(tekst), tekst);
+        });
 
-        for (const [n, e] of Object.entries(sider || {})) {
-          mkdirSync(join(rot, 'content'), { recursive: true });
-          const f = join(rot, 'content', `${n}.json`);
-          const naa = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
-          writeFileSync(f, JSON.stringify({ ...naa, ...e }, null, 2));
-        }
-
-        if (resultat) {
+        if (resultat && resultat.liste) {
           mkdirSync(join(rot, 'content/samlinger'), { recursive: true });
-          writeFileSync(samlingSti, JSON.stringify(resultat.liste, null, 2));
+          const tekst = JSON.stringify(resultat.liste, null, 2);
+          writeFileSync(samlingSti, tekst);
+          nyeRevisjoner[`content/samlinger/${samling.navn}.json`] = blobSha(tekst);
+          versjoner.set(blobSha(tekst), tekst);
         }
 
         build({ rot });
-        svar(200, { ok: true, slug: resultat ? resultat.slug : undefined, rebuildMs: 400, note: 'Bygget lokalt' });
+        svar(200, { ok: true, slug: resultat ? resultat.slug : undefined, revisjoner: { ...naaRevisjoner, ...nyeRevisjoner }, rebuildMs: 400, note: 'Bygget lokalt' });
       });
       return;
     }
