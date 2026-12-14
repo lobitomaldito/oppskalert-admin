@@ -11,7 +11,8 @@ import { checkPin } from '../api/_rateLimit.mjs';
 import { kjor as kjorDoctor } from '../doctor/index.mjs';
 import { behandle } from '../api/_samling.mjs';
 import { blobSha, MANGLER } from '../api/_git.mjs';
-import { gyldigeRevisjoner, konfliktSide, konfliktSamling } from '../api/_revisjon.mjs';
+import { gyldigeRevisjoner, konfliktSide, konfliktSamling, gyldigFjern, flett, medFjern } from '../api/_revisjon.mjs';
+import { devHistorikk } from './_historikk.mjs';
 import { slugErGyldig } from '../build/samling.mjs';
 import { lesProsjekt } from './_les-prosjekt.mjs';
 import { lesToken } from './_skall.mjs';
@@ -24,6 +25,7 @@ const rot = sti || process.cwd();
 const SKALL = {
   'api/save.js': "export { default } from 'oppskalert-admin/api/save.js';\n",
   'api/verify-pin.js': "export { default } from 'oppskalert-admin/api/verify-pin.js';\n",
+  'api/historikk.js': "export { default } from 'oppskalert-admin/api/historikk.js';\n",
   'build.mjs': "import { build } from 'oppskalert-admin/build';\n\nbuild();\n"
 };
 
@@ -194,6 +196,12 @@ function dev() {
   for (const mappe of [join(rot, 'content'), join(rot, 'content', 'samlinger')]) {
     if (existsSync(mappe)) readdirSync(mappe).filter((f) => f.endsWith('.json')).forEach((f) => lesMedRevisjon(join(mappe, f)));
   }
+  // Historikken lokalt (oppdrag 10): hver versjon siden serveren startet.
+  const historikk = devHistorikk();
+  if (existsSync(join(rot, 'content'))) {
+    readdirSync(join(rot, 'content')).filter((f) => f.endsWith('.json'))
+      .forEach((f) => historikk.noter(`content/${f}`, readFileSync(join(rot, 'content', f), 'utf8'), 'Slik siden var da dev-serveren startet'));
+  }
   const grunnlag = (revisjon) => (revisjon === MANGLER ? { innhold: null } : versjoner.has(revisjon) ? { innhold: JSON.parse(versjoner.get(revisjon)) } : { ukjent: true });
 
   createServer((req, res) => {
@@ -268,6 +276,21 @@ function dev() {
       return;
     }
 
+    // Samme svar som api/historikk.js, fra historikken i minnet.
+    if (req.method === 'POST' && req.url === '/api/historikk') {
+      const biter = [];
+      req.on('data', (c) => biter.push(c));
+      req.on('end', () => {
+        let kropp;
+        try { kropp = JSON.parse(Buffer.concat(biter).toString()); } catch (e) { return svar(400, { ok: false, error: 'Kroppen er ikke gyldig JSON.' }); }
+        const sjekk = checkPin(req, kropp.pin, PIN);
+        if (!sjekk.ok) return svar(sjekk.status, { ok: false, error: sjekk.error });
+        const r = historikk.svar(kropp.side, kropp.versjon);
+        svar(r.status, r.kropp);
+      });
+      return;
+    }
+
     if (req.method === 'POST' && (req.url === '/api/save' || req.url === '/api/verify-pin')) {
       const biter = [];
       req.on('data', (c) => biter.push(c));
@@ -304,6 +327,8 @@ function dev() {
         }
         const revisjoner = gyldigeRevisjoner(kropp.revisjoner);
         if (!revisjoner) return svar(400, { ok: false, error: 'Ugyldige revisjoner.' });
+        const fjern = gyldigFjern(kropp.fjern);
+        if (!fjern || (fjern.length && (!kropp.page || !kropp.edits))) return svar(400, { ok: false, error: 'Ugyldig liste over felt som skal fjernes.' });
         const samlingLest = samlingSti ? lesMedRevisjon(samlingSti) : null;
         const naaSamling = samlingLest && samlingLest.tekst !== null ? JSON.parse(samlingLest.tekst) : null;
         if (naaSamling !== null && !Array.isArray(naaSamling)) {
@@ -316,7 +341,7 @@ function dev() {
         if (kropp.page && kropp.edits && (!harSamling || Object.keys(kropp.edits).length > 0)) {
           const sidenavn = trygSidenavn(kropp.page);
           if (!sidenavn) return svar(400, { ok: false, error: 'Ugyldig sidenavn.' });
-          sideEndringer.push({ navn: sidenavn, edits: kropp.edits });
+          sideEndringer.push({ navn: sidenavn, edits: kropp.edits, fjern });
         }
         for (const [n, e] of Object.entries(sider || {})) sideEndringer.push({ navn: n, edits: e });
         const konflikter = [];
@@ -329,7 +354,8 @@ function dev() {
           const forventet = revisjoner[sti];
           if (forventet !== undefined && forventet !== l.revisjon) {
             const g = grunnlag(forventet);
-            const nokler = g.ukjent ? Object.keys(o.edits) : konfliktSide(g.innhold, naa, o.edits);
+            const endringer = medFjern(o.edits, o.fjern);
+            const nokler = g.ukjent ? Object.keys(endringer) : konfliktSide(g.innhold, naa, endringer);
             if (nokler.length) konflikter.push({ fil: sti, nokler, naa: Object.fromEntries(nokler.map((k) => [k, naa[k] === undefined ? null : naa[k]])) });
           }
           return naa;
@@ -367,8 +393,9 @@ function dev() {
         const nyeRevisjoner = {};
         sideEndringer.forEach((o, i) => {
           mkdirSync(join(rot, 'content'), { recursive: true });
-          const tekst = JSON.stringify({ ...lest[i], ...o.edits }, null, 2);
+          const tekst = JSON.stringify(flett(lest[i], o.edits, o.fjern), null, 2);
           writeFileSync(join(rot, 'content', `${o.navn}.json`), tekst);
+          historikk.noter(`content/${o.navn}.json`, tekst, `Innhold: ${o.navn} (admin)`);
           nyeRevisjoner[`content/${o.navn}.json`] = blobSha(tekst);
           versjoner.set(blobSha(tekst), tekst);
         });

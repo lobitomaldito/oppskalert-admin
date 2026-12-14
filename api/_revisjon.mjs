@@ -58,3 +58,27 @@ export function konfliktSamling(grunn, naa, samling) {
   if (ferdig) return { nokler: [], allerede: slug };
   return { nokler: lik(g, n) ? [] : [slug], allerede: null };
 }
+
+// Felt som skal ut av fila (gjenoppretting, oppdrag 10). Publisering fletter
+// det nye inn i det som ligger der, saa et felt kan ellers aldri fjernes.
+// Mangler lista (alle eldre klienter), gir den []. Ugyldig form gir null.
+export function gyldigFjern(f) {
+  if (f === undefined || f === null) return [];
+  if (!Array.isArray(f) || f.length > 100 || f.some((k) => typeof k !== 'string' || !k || k.length > 100)) return null;
+  return f;
+}
+
+// Det som skrives: dagens innhold, klientens endringer oppaa, og feltene i
+// fjern tatt ut. Et felt som baade endres og fjernes, beholder endringen.
+export function flett(naa, endringer, fjern = []) {
+  const ut = { ...(naa || {}), ...endringer };
+  for (const k of fjern) if (!Object.prototype.hasOwnProperty.call(endringer, k)) delete ut[k];
+  return ut;
+}
+
+// Til konfliktsjekken: et felt som fjernes, er en endring til «ingen verdi».
+export function medFjern(endringer, fjern = []) {
+  const ut = {};
+  for (const k of fjern) ut[k] = null;
+  return { ...ut, ...endringer };
+}

@@ -183,6 +183,19 @@ function oppdaterSitemap(DIST, stier) {
   writeFileSync(sitemapSti, xml);
 }
 
+// Samme kildeoppslag som lagOppslag: naermeste data-content-src, ellers siden selv.
+function noterFelt(dom, side, ut) {
+  for (const [attr, medPos] of [['data-edit', false], ['data-edit-image', true], ['data-editable-list', false]]) {
+    for (const el of dom.querySelectorAll(`[${attr}]`)) {
+      let kilde = side;
+      for (let n = el; n; n = n.parentNode) { const k = n.getAttribute && n.getAttribute('data-content-src'); if (k) { kilde = k; break; } }
+      const fil = `content/${kilde}.json`, navn = el.getAttribute(attr);
+      (ut[fil] ||= new Set()).add(navn);
+      if (medPos) ut[fil].add(`${navn}@pos`);
+    }
+  }
+}
+
 export function build(config = {}) {
   const rot = config.rot || process.cwd();
   const sti = (s, standard) => {
@@ -240,6 +253,10 @@ export function build(config = {}) {
   const panelFunn = [];
   let nettsted = { navn: '', fonter: [] };
   const etiketter = {};
+  // Feltene malene faktisk bruker, per innholdsfil, ogsaa gjennom
+  // data-content-src fra andre sider (oppdrag 10). Historikken fjerner bare
+  // felt som ingen mal bruker. Bare navn, aldri innhold.
+  const brukteFelt = {};
 
   for (const fil of readdirSync(TPL)) {
     if (!fil.endsWith('.html')) continue;
@@ -260,6 +277,7 @@ export function build(config = {}) {
     const slaOpp = lagOppslag(lastInnhold(side), lastInnhold);
     // Panelet trenger malens eget standardinnhold, saa merkene leses foer bakingen.
     panelFunn.push(lesPanel(dom, side));
+    noterFelt(dom, side, brukteFelt);
     if (side === 'index') nettsted = lesNettsted(dom);
 
     treff += bakeTekst(dom, slaOpp);
@@ -354,6 +372,8 @@ export function build(config = {}) {
     revisjoner[`content/samlinger/${navn}.json`] = revisjon(join(rot, 'content', 'samlinger', `${navn}.json`));
   }
   writeFileSync(join(DIST, 'admin', 'revisjoner.json'), JSON.stringify(revisjoner, null, 2));
+  writeFileSync(join(DIST, 'admin', 'felt.json'), JSON.stringify(
+    Object.fromEntries(Object.entries(brukteFelt).map(([f, s]) => [f, [...s].sort()])), null, 2));
 
   // Etter alle innleggssidene er skrevet, saa sitemap-en teller faktisk
   // bygde stier og ikke bare content/samlinger/-JSON-en (et innlegg med

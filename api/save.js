@@ -2,7 +2,7 @@
 // Vercel bygger, og besoekende faar ren statisk HTML.
 import { checkPin } from './_rateLimit.mjs';
 import { commitFiler, lesHode, lesFilMedRevisjon, lesRevisjon, blobSha } from './_git.mjs';
-import { gyldigeRevisjoner, konfliktSide, konfliktSamling } from './_revisjon.mjs';
+import { gyldigeRevisjoner, konfliktSide, konfliktSamling, gyldigFjern, flett, medFjern } from './_revisjon.mjs';
 import { trygStI, trygSidenavn, MAKS_PAYLOAD } from './_stier.mjs';
 import { behandle } from './_samling.mjs';
 import { slugErGyldig } from '../build/samling.mjs';
@@ -51,6 +51,10 @@ export default async function handler(req, res) {
   // ingen og faar dagens oppfoersel: felt for felt, siste skriving vinner.
   const revisjoner = gyldigeRevisjoner(req.body.revisjoner);
   if (!revisjoner) return res.status(400).json({ ok: false, error: 'Ugyldige revisjoner.' });
+  // Felt som skal fjernes fra sidens fil (gjenoppretting, oppdrag 10). Bare
+  // for én side (page), og bare sammen med edits.
+  const fjern = gyldigFjern(req.body.fjern);
+  if (!fjern || (fjern.length && (!page || !edits))) return res.status(400).json({ ok: false, error: 'Ugyldig liste over felt som skal fjernes.' });
 
   if (!Array.isArray(bilder)) {
     return res.status(400).json({ ok: false, error: 'Feltet bilder maa vaere en liste.' });
@@ -143,7 +147,7 @@ export default async function handler(req, res) {
   if (skrivSide) {
     const sidenavn = trygSidenavn(page);
     if (!sidenavn) return res.status(400).json({ ok: false, error: 'Ugyldig sidenavn.' });
-    oppdateringer.push({ sti: `content/${sidenavn}.json`, edits });
+    oppdateringer.push({ sti: `content/${sidenavn}.json`, edits, fjern });
   }
 
   const bildefiler = filer.slice();
@@ -187,7 +191,8 @@ export default async function handler(req, res) {
         const o = oppdateringer[i];
         const g = await grunnFor(o.sti, naaSider[i]);
         if (!g.endret) continue;
-        const nokler = g.ukjent ? Object.keys(o.edits) : konfliktSide(g.grunn, naaSider[i].innhold, o.edits);
+        const endringer = medFjern(o.edits, o.fjern);
+        const nokler = g.ukjent ? Object.keys(endringer) : konfliktSide(g.grunn, naaSider[i].innhold, endringer);
         if (nokler.length) {
           const naa = naaSider[i].innhold || {};
           konflikter.push({ fil: o.sti, nokler, naa: Object.fromEntries(nokler.map((k) => [k, naa[k] === undefined ? null : naa[k]])) });
@@ -227,7 +232,7 @@ export default async function handler(req, res) {
       filer.push(...bildefiler);
       const nyeRevisjoner = {};
       oppdateringer.forEach((o, i) => {
-        const innhold = JSON.stringify({ ...(naaSider[i].innhold || {}), ...o.edits }, null, 2);
+        const innhold = JSON.stringify(flett(naaSider[i].innhold, o.edits, o.fjern), null, 2);
         filer.push({ sti: o.sti, innhold });
         nyeRevisjoner[o.sti] = blobSha(innhold);
       });

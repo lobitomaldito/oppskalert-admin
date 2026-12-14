@@ -13,6 +13,7 @@
     "./doctor": "./doctor/index.mjs",
     "./api/save.js": "./api/save.js",
     "./api/verify-pin.js": "./api/verify-pin.js",
+    "./api/historikk.js": "./api/historikk.js",
     "./api/henvendelse.js": "./api/henvendelse.js",
     "./api/instagram.js": "./api/instagram.js",
     "./api/tilbakemelding.js": "./api/tilbakemelding.js",

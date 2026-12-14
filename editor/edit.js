@@ -110,6 +110,7 @@
     if (!window.oppskalertKonflikt) filer.push('/admin/konflikt.js');
     if (!window.oppskalertForhandsvis) filer.push('/admin/forhandsvis.js');
     if (!window.oppskalertVeiledning) filer.push('/admin/veiledning.js');
+    if (!window.oppskalertHistorikk) filer.push('/admin/historikk.js');
     var igjen = filer.length;
     if (!igjen) return ferdig();
     filer.forEach(function (src) {
@@ -329,6 +330,7 @@
       '<button type="button" class="adm__valg" data-act="forkast" hidden>Forkast endringer</button>' +
       '<a class="adm__valg" data-act="panel" href="/admin/panel" hidden>Kontrollpanel</a>' +
       '<a class="adm__valg" data-act="oversikt" href="/admin/">Alt du kan redigere</a>' +
+      '<button type="button" class="adm__valg" data-act="historikk">Historikk</button>' +
       '<button type="button" class="adm__valg" data-act="veiledning">Vis veiledningen</button>' +
       '<button type="button" class="adm__valg" data-act="logout">Logg ut</button>' +
     '</div>' +
@@ -515,6 +517,8 @@
     if (!undoStack.length) return;
     endPosMode();              // the element being positioned is about to be replaced
     editRegion().innerHTML = undoStack.pop();
+    // Angret forbi en innhentet versjon: feltene den skulle fjerne, blir staaende.
+    if (fjernVed && undoStack.length < fjernVed) { fjernVed = 0; if (u) u.fjernFelt(FJERN); }
     refreshFields();
     applyEditingState();
     refreshUndoBtn();
@@ -1078,6 +1082,7 @@
     if (b && b.classList.contains('adm__valg')) visMeny(false);
     if (act === 'forhandsvis') forhandsvis();
     if (act === 'veiledning') visVeiledning(true);
+    if (act === 'historikk') visHistorikk();
     if (act === 'toggle')  setEditing(!editing);
     if (act === 'undo')    undo();
     if (act === 'logout')  loggUt();
@@ -1348,6 +1353,9 @@
     // saa noe hun skriver mens lagringen gaar, blir staaende i utkastet.
     sync();
     var sendt = u ? u.innsendt() : null;
+    // Felt en innhentet versjon skal fjerne (oppdrag 10). Publisering fletter,
+    // saa de maa sendes for seg.
+    var fjern = sendt && sendt.felt[FJERN] ? sendt.felt[FJERN].filter(function (k) { return !(utelat && utelat[k]); }) : [];
     var bilderSendt = ventendeBilder.length;
 
     status.textContent = 'Publiserer …';
@@ -1362,7 +1370,8 @@
         pin: currentPin(),
         edits: endret,
         bilder: ventendeBilder,
-        revisjoner: grunnRev ? (function () { var r = {}; r[FIL] = grunnRev; return r; })() : undefined
+        revisjoner: grunnRev ? (function () { var r = {}; r[FIL] = grunnRev; return r; })() : undefined,
+        fjern: fjern.length ? fjern : undefined
       })
     })
       // Leser som tekst foerst, samme grep som verifyPin. Svarer Vercel med en
@@ -1399,6 +1408,7 @@
         // valget sendes paa nytt med den nye revisjonen.
         if (res.status === 409 && res.j.konflikter && window.oppskalertKonflikt) {
           var mine = {}; mine[FIL] = endret;
+          fjern.forEach(function (k) { endret[k] = null; });
           status.textContent = 'Noen andre har publisert i mellomtiden. Velg hva som skal stå.';
           window.oppskalertKonflikt.vis({ konflikter: res.j.konflikter, mine: mine, navn: feltNavn }).then(function (valg) {
             if (!valg) {
@@ -1417,6 +1427,7 @@
               // Alt kunden endret, ble erstattet av det publiserte. Siden
               // lastes paa nytt, saa den viser det som faktisk er ute.
               if (u) for (var n3 in deres) u.fjernFelt(n3);
+              if (u && fjern.length) u.fjernFelt(FJERN);
               forlater = true;
               status.textContent = 'Du beholdt versjonen som allerede er ute. Laster siden på nytt …';
               location.reload();
@@ -1545,6 +1556,9 @@
   var tillatte = {};
   Object.keys(original).forEach(function (k) { tillatte[k] = 1; });
   imageFields.forEach(function (el) { tillatte[el.getAttribute('data-edit-image') + '@pos'] = 1; });
+  // Historikk (oppdrag 10): felt en innhentet versjon skal fjerne ved publisering.
+  var FJERN = '@fjern', fjernVed = 0;
+  tillatte[FJERN] = 1;
   // Hver post gjenskapes fra sin egen mal etter indeks, som i build/bake.mjs.
   listContainers.forEach(function (c) {
     listMaler[c.getAttribute('data-editable-list')] = [].slice.call(c.querySelectorAll('[data-list-item]'))
@@ -1594,7 +1608,8 @@
       if (u && !lik(v, gjeldende[k])) u.endre(k, v);
     }
     // Et utsnitt som er angret bort, eller et felt som ikke finnes paa siden.
-    if (u) for (k in gjeldende) if (!har(naa, k) && !har(original, k)) u.fjernFelt(k);
+    if (u) for (k in gjeldende) if (!har(naa, k) && !har(original, k) && k !== FJERN) u.fjernFelt(k);
+    if (u && har(u.felt(), FJERN)) n++;
     antallEndret = n;
     oppdaterKnapper();
   }
@@ -1728,6 +1743,30 @@
       setEditing(true);
       document.dispatchEvent(new Event('adm:restored')); // listene er bygd paa nytt, som etter Angre
       status.textContent = '✓ Endringene er hentet tilbake. Angre går tilbake til det publiserte.';
+    });
+  }
+
+  // Historikk (oppdrag 10): en eldre versjon hentes inn som et vanlig utkast,
+  // og kunden publiserer den selv med Publiser endringer.
+  function visHistorikk() {
+    if (!window.oppskalertHistorikk) { status.textContent = 'Historikken kunne ikke lastes. Last siden på nytt og prøv igjen.'; return; }
+    sync();
+    window.oppskalertHistorikk.vis({
+      side: pageKey, pin: currentPin, fokus: merBtn,
+      redigerbar: function (k) { return k !== FJERN && !!tillatte[k]; },
+      ulagret: function () { sync(); return antallEndret > 0 || bilderIMinnet(); },
+      hentInn: function (felt, fjern, tekst) {
+        if (!u) return false;
+        pushUndo();
+        fjernVed = undoStack.length;
+        gjenopprett(felt);
+        if (fjern.length) u.endre(FJERN, fjern);
+        if (!editing) setEditing(true);
+        sync();
+        document.dispatchEvent(new Event('adm:restored'));
+        status.textContent = tekst;
+        return true;
+      }
     });
   }
 
