@@ -1,6 +1,6 @@
 # Admin 2.0 del 14: oppgradering, endepunkter og tilbakeføring
 
-Gjelder samlet versjon etter v1.14.0 (Admin 2.0 del 08 til 13). Ingen endring i prosjektet trengs for at det gamle skal virke som før. Det nye kommer i tre nivåer.
+Gjelder v1.15.0 (Admin 2.0 del 08 til 14). Ingen endring i prosjektet trengs for at det gamle skal virke som før. Det nye kommer i tre nivåer.
 
 ## 1. Virker straks etter oppgradering
 

@@ -108,12 +108,14 @@ Et prosjekt får en rettelse først når avhengigheten peker på den nye taggen.
 Bytt taggen og installer på nytt, kjør så `doctor` og bygget:
 
 ```bash
-npm i "github:lobitomaldito/oppskalert-admin#v1.14.0"
+npm i "github:lobitomaldito/oppskalert-admin#v1.15.0"
 npx oppskalert-admin doctor .
 node build.mjs
 ```
 
-**Ikke utgitt ennå:** teksten på Publiser og de andre knappene i aksentfargen
+**v1.15.0, Admin 2.0.** Det gamle virker som før uten endringer i prosjektet.
+Historikk og besøk trenger hvert sitt endepunkt (se `docs/admin-2/14-pilot.md`).
+Alt-tekst i bildelister følger bildet, som i v1.9.4. Teksten på Publiser og de andre knappene i aksentfargen
 velges nå etter kontrast. Motoren tar den av `--adm-flate` og `--adm-tekst` som
 synes best mot `--adm-aksent`. Før var den alltid `--adm-flate`, og på 34
 kundesider med mørk aksent var Publiser nesten usynlig. Vil en side ha en
@@ -121,14 +123,14 @@ bestemt farge, setter den `--adm-paa-aksent` selv. `doctor` feiler nå også
 på en redigerbar side uten synlig «Logg inn» (`data-admin-login`) og på
 `--adm-aksent` med under 2:1 kontrast mot `--adm-flate`.
 
-**Ikke utgitt ennå, Admin 2.0 del 08 og 09:** `/admin` er felles innlogging med
+**v1.15.0, innlogging og forhåndsvisning:** `/admin` er felles innlogging med
 retur til siden du kom fra, og viser alt som kan redigeres. Baren har Angre,
 Forhåndsvis, Publiser og Mer (Avslutt, Forkast, Kontrollpanel, Logg ut). Forhåndsvis
 viser siden med endringene uten adminmarkeringer, på mobil og PC, uten at noe kan
 sendes. En kort veiledning vises første gang. Kontrollpanelet har Meny-knapp på
 mobil. Har siden en egen `/admin`, røres den ikke.
 
-**Ikke utgitt ennå, Admin 2.0 del 10 til 12:** Historikk i Mer viser tidligere
+**v1.15.0, historikk, bilder og startside:** Historikk i Mer viser tidligere
 versjoner av en side og henter dem inn som et utkast (krever `api/historikk.js`
 i prosjektet, se `docs/admin-2/10-historikk.md`). Bildemenyen kan velge et bilde
 som ligger på siden fra før, med eget utsnitt og egen alt-tekst per bruk.
