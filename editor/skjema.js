@@ -23,11 +23,11 @@
 
   var CSS =
     '.adm-ny{display:flex;align-items:center;justify-content:center;width:100%;min-height:68px;margin:0 0 28px;padding:0 24px;' +
-    'border-radius:14px;background:var(--adm-aksent,#3d6be0);color:#fff;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.14);' +
+    'border-radius:14px;background:var(--adm-aksent,#3d6be0);color:var(--adm-paa-aksent,#fff);text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.14);' +
     'font:600 20px/1.2 system-ui,-apple-system,sans-serif;letter-spacing:0;text-transform:none}' +
     '.adm-ny:hover{filter:brightness(1.08)}' +
     '.adm-rediger{position:fixed;right:20px;bottom:20px;z-index:100000;display:inline-flex;align-items:center;min-height:56px;padding:0 26px;' +
-    'border-radius:999px;background:var(--adm-aksent,#3d6be0);color:#fff;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.25);' +
+    'border-radius:999px;background:var(--adm-aksent,#3d6be0);color:var(--adm-paa-aksent,#fff);text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.25);' +
     'font:600 17px/1 system-ui,-apple-system,sans-serif}' +
     '.adm-ny:focus-visible,.adm-rediger:focus-visible{outline:3px solid #fff;outline-offset:-6px}';
 

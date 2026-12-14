@@ -131,7 +131,42 @@
     admCss.rel = 'stylesheet';
     admCss.href = '/admin/edit.css';
     admCss.setAttribute('data-admin-css', '');
+    admCss.onload = settPaaAksent;
     document.head.appendChild(admCss);
+  }
+  settPaaAksent();
+
+  // Tekst paa aksentfargen (Publiser m.fl.) var alltid --adm-flate. Med moerk
+  // aksent ble den moerk paa moerk: 34 kundesider hadde en nesten usynlig
+  // Publiser-knapp (Vertical Decisions 2026-12-14). Velg den av --adm-flate og
+  // --adm-tekst som gir best kontrast. En side som setter --adm-paa-aksent
+  // selv, beholder sin.
+  function settPaaAksent() {
+    var rot = document.documentElement;
+    var merke = rot.getAttribute('data-adm-paa-aksent');
+    if (merke === 'side') return;
+    if (merke === null && getComputedStyle(rot).getPropertyValue('--adm-paa-aksent').trim()) { rot.setAttribute('data-adm-paa-aksent', 'side'); return; }
+    var aksent = farge('--adm-aksent', '#3d6be0'), flate = farge('--adm-flate', '#1c1b1a'), tekst = farge('--adm-tekst', '#f5f4f2');
+    var valgt = kontrast(aksent, flate) >= kontrast(aksent, tekst) ? 'var(--adm-flate)' : 'var(--adm-tekst)';
+    rot.style.setProperty('--adm-paa-aksent', valgt);
+    rot.setAttribute('data-adm-paa-aksent', 'motor');
+  }
+  // Nettleseren regner ut fargen (hex, rgb, var(), navn) via et proeve-element.
+  function farge(navn, reserve) {
+    var el = document.createElement('i');
+    el.style.cssText = 'display:none;color:' + reserve + ';color:var(' + navn + ',' + reserve + ')';
+    document.body.appendChild(el);
+    var m = getComputedStyle(el).color.match(/[\d.]+/g) || [0, 0, 0];
+    el.remove();
+    return [+m[0], +m[1], +m[2]];
+  }
+  function kontrast(a, b) {
+    var l = function (c) {
+      var v = c.map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+      return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    };
+    var x = l(a), y = l(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
   }
 
   // Always read the PIN back from sessionStorage when talking to the API, never

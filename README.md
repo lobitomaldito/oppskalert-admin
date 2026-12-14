@@ -112,6 +112,14 @@ npx oppskalert-admin doctor .
 node build.mjs
 ```
 
+**Ikke utgitt ennå:** teksten på Publiser og de andre knappene i aksentfargen
+velges nå etter kontrast. Motoren tar den av `--adm-flate` og `--adm-tekst` som
+synes best mot `--adm-aksent`. Før var den alltid `--adm-flate`, og på 34
+kundesider med mørk aksent var Publiser nesten usynlig. Vil en side ha en
+bestemt farge, setter den `--adm-paa-aksent` selv. `doctor` feiler nå også
+på en redigerbar side uten synlig «Logg inn» (`data-admin-login`) og på
+`--adm-aksent` med under 2:1 kontrast mot `--adm-flate`.
+
 **v1.14.0:** feilrettingsversjon, ingen endring i prosjektet trengs. Det kunden skriver,
 går ikke lenger tapt ved fanebytte, omlasting eller utløpt innlogging: direkteredigering,
 panelet og samlinger lagrer et utkast i fanen (sessionStorage, 8 timer) og tilbyr
