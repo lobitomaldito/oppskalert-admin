@@ -85,24 +85,106 @@
   }
 
   // Oversikten er ogsaa mobilmenyen: alt som kan redigeres, i én liste.
+  // Startsiden (oppdrag 08 og 12): Rediger nettsiden, snarveier bygd fra
+  // merkene siden faktisk har (panel.json, samlinger.json), siste endringer
+  // fra historikken og besøkstall bare der /api/statistikk er koblet til.
+  // Hver del henter for seg, saa én feil aldri stopper resten.
   function visOversikt() {
     document.title = 'Admin';
     var liste = el('ul', { class: 'valgliste' }, [valg(til || '/', 'Rediger nettsiden', 'Trykk på tekst og bilder for å endre dem', true)]);
     liste.firstChild.firstChild.addEventListener('click', function (e) { e.preventDefault(); gaaTil(til || '/'); });
+    var besok = el('div', { class: 'besok', hidden: '' });
+    var endringer = el('section', { class: 'endringer', 'aria-labelledby': 'endringer-tittel' });
     var utlogg = el('button', { class: 'knapp knapp--stille utlogg', type: 'button', tekst: 'Logg ut', paa: { click: function () {
       if (window.oppskalertUtkast && !window.oppskalertUtkast.loggUt()) return;
       settPin(''); visSkjema();
     } } });
-    app.replaceChildren(el('h1', { tekst: 'Hva vil du gjøre?' }), liste, utlogg);
+    app.replaceChildren(el('h1', { tekst: 'Hva vil du gjøre?' }), liste, besok, endringer, utlogg);
     var hent = function (sti) { return fetch(sti, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); };
     Promise.all([hent('/admin/panel.json'), hent('/admin/samlinger.json')]).then(function (svar) {
       var panel = svar[0], samlinger = svar[1] || {};
-      if (panel) liste.appendChild(valg('/admin/panel', 'Kontrollpanel', panelUnder(panel)));
+      if (panel) {
+        liste.appendChild(valg('/admin/panel', 'Kontrollpanel', panelUnder(panel)));
+        if ((panel.faner || []).some(function (f) { return f.navn === 'Innstillinger'; })) {
+          liste.appendChild(valg('/admin/panel#Innstillinger', 'Innstillinger', innstillingerUnder(panel)));
+        }
+      }
       Object.keys(samlinger).forEach(function (navn) {
         var s = samlinger[navn];
         liste.appendChild(valg('/admin/samling?navn=' + encodeURIComponent(navn), s.tittel || navn, s.ny || 'Legg ut og endre innlegg'));
       });
     });
+    visBesok(besok);
+    visEndringer(endringer, hent);
+  }
+
+  function innstillingerUnder(p) {
+    var f = (p.faner || []).filter(function (x) { return x.navn === 'Innstillinger'; })[0];
+    var navn = f ? f.tekster.map(function (t) { return t.etikett; }).concat(f.lister.map(function (l) { return l.etikett; })) : [];
+    return navn.filter(Boolean).join(', ') || 'Kontakt og åpningstider';
+  }
+
+  function post(sti, kropp) {
+    return fetch(sti, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(kropp) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.status = r.status; return j; }); })
+      .catch(function () { return { status: 0 }; });
+  }
+
+  // Bare ekte tall. Ikke koblet (404, 405, ikke-koblet): ingenting vises.
+  function visBesok(boks) {
+    post('/api/statistikk', { pin: lesPin(), dager: 30 }).then(function (r) {
+      if (r.status === 404 || r.status === 405 || r.kode === 'ikke-koblet') return;
+      boks.hidden = false;
+      if (!r.ok || typeof r.besokende !== 'number') {
+        boks.replaceChildren(el('p', { class: 'melding melding--feil', tekst: 'Fikk ikke hentet besøkstallene akkurat nå.' }));
+        return;
+      }
+      boks.replaceChildren(el('a', { href: '/admin/panel#Bes%C3%B8k', class: 'besok__lenke' }, [
+        el('b', { tekst: r.besokende.toLocaleString('nb-NO') }),
+        el('span', { tekst: ' besøkende siste 30 dager' + (r.eksempel ? ' (eksempeltall fra testserveren)' : '') })
+      ]));
+    });
+  }
+
+  var MAKS_SIDER = 6;
+  function sideNavn(s) { return s === 'index' ? 'Forsiden' : '/' + s; }
+  function datoTekst(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return 'Ukjent tidspunkt';
+    return d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear() + ' kl. ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+
+  // Siste endringer: historikken for hver side bygget kjenner (felt.json).
+  function visEndringer(boks, hent) {
+    var tittel = el('h2', { id: 'endringer-tittel', tekst: 'Siste endringer' });
+    var sett = function () { boks.replaceChildren.apply(boks, [].slice.call(arguments).filter(Boolean)); };
+    var tilstand = function (tekst, feil, igjen) {
+      sett(tittel, el('p', { class: 'melding' + (feil ? ' melding--feil' : ''), role: 'status', tekst: tekst }),
+        igjen ? el('button', { type: 'button', class: 'knapp knapp--stille', tekst: 'Prøv igjen', paa: { click: igjen } }) : null);
+    };
+    var last = function () {
+      tilstand('Henter siste endringer …');
+      hent('/admin/felt.json').then(function (felt) {
+        var sider = Object.keys(felt || {}).map(function (f) { var m = /^content\/([a-z0-9_-]+)\.json$/i.exec(f); return m && m[1]; }).filter(Boolean).slice(0, MAKS_SIDER);
+        if (!sider.length) return tilstand('Ingen sider med innhold som kan endres.');
+        return Promise.all(sider.map(function (side) { return post('/api/historikk', { pin: lesPin(), side: side }).then(function (r) { r.side = side; return r; }); }))
+          .then(function (svar) {
+            var ok = svar.filter(function (r) { return r.ok; });
+            if (!ok.length) {
+              var ikkeKoblet = svar.every(function (r) { return r.status === 404 || r.status === 405 || (r.status === 500 && /GITHUB/.test(r.error || '')); });
+              return ikkeKoblet ? tilstand('Historikken er ikke koblet til på denne nettsiden ennå.') : tilstand('Fikk ikke hentet siste endringer.', true, last);
+            }
+            var rader = [];
+            ok.forEach(function (r) { (r.versjoner || []).forEach(function (v) { rader.push({ side: r.side, dato: v.dato }); }); });
+            rader.sort(function (a, b) { return String(b.dato).localeCompare(String(a.dato)); });
+            if (!rader.length) return tilstand('Ingen endringer er publisert ennå.');
+            sett(tittel, el('ul', { class: 'endringsliste' }, rader.slice(0, 5).map(function (r) {
+              return el('li', {}, [el('a', { href: r.side === 'index' ? '/' : '/' + r.side, tekst: sideNavn(r.side) }), el('span', { tekst: datoTekst(r.dato) })]);
+            })), ok.length < svar.length ? el('p', { class: 'melding', tekst: 'Noen sider kunne ikke hentes. Listen kan være ufullstendig.' }) : null);
+          });
+      });
+    };
+    last();
   }
 
   function panelUnder(p) {

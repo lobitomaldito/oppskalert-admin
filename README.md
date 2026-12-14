@@ -128,6 +128,14 @@ viser siden med endringene uten adminmarkeringer, på mobil og PC, uten at noe k
 sendes. En kort veiledning vises første gang. Kontrollpanelet har Meny-knapp på
 mobil. Har siden en egen `/admin`, røres den ikke.
 
+**Ikke utgitt ennå, Admin 2.0 del 10 til 12:** Historikk i Mer viser tidligere
+versjoner av en side og henter dem inn som et utkast (krever `api/historikk.js`
+i prosjektet, se `docs/admin-2/10-historikk.md`). Bildemenyen kan velge et bilde
+som ligger på siden fra før, med eget utsnitt og egen alt-tekst per bruk.
+`/admin` viser siste endringer og besøk der det finnes. Nytt merke
+`data-panel-innstilling="kontakt|aapningstider|tjenester|ansatte"` legger
+eksisterende felt i fanen Innstillinger.
+
 **v1.14.0:** feilrettingsversjon, ingen endring i prosjektet trengs. Det kunden skriver,
 går ikke lenger tapt ved fanebytte, omlasting eller utløpt innlogging: direkteredigering,
 panelet og samlinger lagrer et utkast i fanen (sessionStorage, 8 timer) og tilbyr

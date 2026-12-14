@@ -26,6 +26,11 @@
 //   data-panel-synk="/api/x"     på en data-panel-liste: knapp i fanen som sender
 //                                { pin } dit (f.eks. henting fra Linktree).
 //                                data-panel-synk-tekst er teksten på knappen.
+//   data-panel-innstilling="kontakt"  på et data-edit-felt eller en liste: legges
+//                                i fanen «Innstillinger» (oppdrag 12). Verdiene er
+//                                aapningstider, kontakt, tjenester og ansatte, og gir
+//                                etiketten når data-panel-etikett mangler. Feltene er
+//                                de samme som redigeres på siden.
 //   data-panel-statistikk        på et data-panel-element: besøkstallene fra
 //                                /api/statistikk vises øverst i den fanen.
 //                                Uten merket får de en egen fane «Besøk».
@@ -66,6 +71,11 @@ function verdierI(kort) {
   return post;
 }
 
+export const INNSTILLINGER = { aapningstider: 'Åpningstider', kontakt: 'Kontakt', tjenester: 'Tjenester', ansatte: 'Ansatte' };
+const innstilling = (el) => INNSTILLINGER[el.getAttribute('data-panel-innstilling')] || null;
+const faneFor = (el) => el.getAttribute('data-panel') || (innstilling(el) ? 'Innstillinger' : null);
+const rekkeFor = (el) => Number(el.getAttribute('data-panel-rekke')) || (innstilling(el) && !el.hasAttribute('data-panel') ? 990 : 99);
+
 export function lesPanel(dom, side) {
   const stat = dom.querySelector('[data-panel-statistikk][data-panel]');
   const funn = { lister: [], tekster: [], omtaler: [], nyhetsbrev: !!dom.querySelector('[data-panel-nyhetsbrev]'), bestillinger: !!dom.querySelector('[data-panel-bestillinger]'), statistikk: stat ? stat.getAttribute('data-panel') : null };
@@ -75,18 +85,18 @@ export function lesPanel(dom, side) {
     if (!kort.length) continue;
     // standard er malens egne kort. Mangler lista i content/<side>.json, er det
     // dem siden viser, og panelet maa bygge videre paa dem, aldri paa en tom liste.
-    const grunn = { side, liste: liste.getAttribute('data-editable-list'), etikett: liste.getAttribute('data-panel-etikett') || '', felt: felterI(kort[0]), standard: kort.map(verdierI) };
-    if (liste.hasAttribute('data-panel')) {
+    const grunn = { side, liste: liste.getAttribute('data-editable-list'), etikett: liste.getAttribute('data-panel-etikett') || innstilling(liste) || '', felt: felterI(kort[0]), standard: kort.map(verdierI) };
+    if (faneFor(liste)) {
       const synk = liste.getAttribute('data-panel-synk');
-      funn.lister.push({ fane: liste.getAttribute('data-panel'), rekke: Number(liste.getAttribute('data-panel-rekke')) || 99, ...grunn, ...(synk ? { synk, synkTekst: liste.getAttribute('data-panel-synk-tekst') || 'Hent på nytt' } : {}) });
+      funn.lister.push({ fane: faneFor(liste), rekke: rekkeFor(liste), ...grunn, ...(synk ? { synk, synkTekst: liste.getAttribute('data-panel-synk-tekst') || 'Hent på nytt' } : {}) });
     }
     if (liste.hasAttribute('data-panel-omtaler')) {
       funn.omtaler.push({ ...grunn, oppdrag: liste.getAttribute('data-panel-omtaler') || '' });
     }
   }
-  for (const el of dom.querySelectorAll('[data-edit][data-panel]')) {
-    if (iSpeil(el)) continue;
-    funn.tekster.push({ fane: el.getAttribute('data-panel'), rekke: Number(el.getAttribute('data-panel-rekke')) || 99, side, nokkel: el.getAttribute('data-edit'), etikett: el.getAttribute('data-panel-etikett') || stor(el.getAttribute('data-edit')), standard: el.innerHTML.trim() });
+  for (const el of dom.querySelectorAll('[data-edit]')) {
+    if (iSpeil(el) || !faneFor(el)) continue;
+    funn.tekster.push({ fane: faneFor(el), rekke: rekkeFor(el), side, nokkel: el.getAttribute('data-edit'), etikett: el.getAttribute('data-panel-etikett') || innstilling(el) || stor(el.getAttribute('data-edit')), standard: el.innerHTML.trim() });
   }
   return funn;
 }
