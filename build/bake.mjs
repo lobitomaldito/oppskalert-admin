@@ -63,6 +63,15 @@ export function bakeLister(dom, slaOpp) {
     // framhevet beholder framhevingen naar kort 1 redigeres. Rendres alt fra
     // den foerste malen, forsvinner strukturen ved foerste publisering.
     const malStrenger = Array.from(maler).map((el) => el.toString());
+    // alt, width og height hoerer til BILDET, ikke til plassen i lista. De slaas
+    // opp paa felt og src, saa et malbilde som er flyttet tar sine egne med seg,
+    // og et opplastet bilde aldri arver beskrivelsen til bildet det erstattet.
+    const malBilder = new Map();
+    for (const el of maler) {
+      for (const img of el.querySelectorAll('img[data-list-image-field]')) {
+        malBilder.set(`${img.getAttribute('data-list-image-field')}\n${img.getAttribute('src')}`, img);
+      }
+    }
     maler.forEach((el) => el.remove());
 
     poster.forEach((post, i) => {
@@ -89,7 +98,16 @@ export function bakeLister(dom, slaOpp) {
         if (post[k] != null) {
           if (felt.tagName === 'IMG') {
             felt.setAttribute('src', post[k]);
-            if (post.tittel) felt.setAttribute('alt', post.tittel);
+            // «tittel» er bildets beskrivelse: editoren lagrer alt der naar lista
+            // ikke har et eget tittelfelt, og panelet redigerer det samme feltet.
+            // Uten tittel: malbildets egen alt, ellers tom (et bilde uten kjent
+            // beskrivelse skal hoppes over av skjermlesere, ikke feilbeskrives).
+            const mal = malBilder.get(`${k}\n${post[k]}`);
+            felt.setAttribute('alt', post.tittel != null ? post.tittel : (mal?.getAttribute('alt') ?? ''));
+            for (const a of ['width', 'height']) {
+              if (mal?.getAttribute(a)) felt.setAttribute(a, mal.getAttribute(a));
+              else felt.removeAttribute(a);
+            }
           } else {
             settStilProp(felt, 'background-image', `url('${post[k]}')`);
           }

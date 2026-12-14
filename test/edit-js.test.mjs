@@ -122,3 +122,8 @@ test('et trykk i en lenke rundt et listeelement navigerer aldri under redigering
   // Klikkvakten bruker svaret og stopper navigasjonen.
   assert.match(js, /var lt = e\.target\.closest && lenkeTrykk\(e\.target, listContainers\);\s*if \(lt\) \{\s*e\.preventDefault\(\);/);
 });
+
+test('bildelister lagrer alt i «tittel», og et nytt bilde faar tom alt', () => {
+  assert.match(js, /obj\.tittel = el\.getAttribute\('alt'\) \|\| ''/);
+  assert.match(js, /hasAttribute\('data-list-image-field'\)\) el\.setAttribute\('alt', ''\)/);
+});
