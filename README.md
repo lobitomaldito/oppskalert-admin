@@ -112,6 +112,16 @@ npx oppskalert-admin doctor .
 node build.mjs
 ```
 
+**v1.14.0:** feilrettingsversjon, ingen endring i prosjektet trengs. Det kunden skriver,
+går ikke lenger tapt ved fanebytte, omlasting eller utløpt innlogging: direkteredigering,
+panelet og samlinger lagrer et utkast i fanen (sessionStorage, 8 timer) og tilbyr
+«Fortsett» eller «Forkast» etter omlasting. Endrer to personer det samme feltet, får
+den siste spørsmålet om hvilken versjon som skal stå, i stedet for å skrive over den
+andre. Ulike felt publiseres begge. Status sier «Sendt til publisering», og
+«Publisert» først når den bygde siden har den nye versjonen. Bygget skriver
+`/admin/revisjoner.json` (bare sjekksummer). Direkteredigering sender bare feltene som
+er endret. Detaljer i `docs/admin-2/03-utkast.md` til `07-revisjon.md`.
+
 **v1.13.0:** hente-knapp på en liste i panelet. `data-panel-synk="/api/x"` (og
 `data-panel-synk-tekst`) på en `data-panel`-liste gir en knapp som sender `{ pin }` til
 endepunktet. Svarer det `{ ok, poster, melding }`, vises de nye postene med en gang. Brukt til
@@ -870,6 +880,15 @@ aldri til noe som skal være hemmelig. Skal innholdet bort, slett kortet.
 127.0.0.1 og bruker samme PIN-sperre som produksjon, men den faller tilbake på
 PIN `1234` når `ADMIN_PIN` mangler, og den skriver filer i prosjektet. Legg den
 aldri ut gjennom en tunnel eller en proxy.
+
+**Utkast finnes bare i fanen de ble skrevet i.** De ligger i sessionStorage i
+8 timer. En lukket fane, en annen nettleser eller en annen enhet ser dem ikke.
+Bilder som ikke er publisert, lagres ikke i utkastet; nettleseren spør før siden
+lukkes mens et slikt bilde venter.
+
+**Konfliktvernet krever v1.14.0 i nettleseren.** Eldre redigering (1.4.0 til
+1.13.0) sender ingen revisjon og får siste skriving vinner per felt, som før.
+Utsnitt av et samlingsbilde rett på siden sender heller ingen revisjon.
 
 **Instagram-bilder blir liggende i repoet.** Henteren laster bare ned nye
 innlegg, men sletter aldri gamle bilder. Med 18 bilder i rutenettet og noen
