@@ -156,6 +156,7 @@ function byggSamlingsprosjekt() {
 <body>
 <header><a href="/">Logo</a></header>
 <h1 data-edit="forside-tittel">Aktuelt</h1>
+<footer><button type="button" class="footer__admin-link" data-admin-login>Logg inn</button></footer>
 </body></html>`);
 
   // sidestruktur.mjs krever templates/404.html, og sidehode.mjs sjekker

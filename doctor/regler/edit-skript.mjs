@@ -7,7 +7,7 @@ import { malFiler } from '../_hjelpere.mjs';
 
 const SIDENOKKEL = /\bdata-page-key\s*=/;
 // /admin/edit.js, admin/edit.js eller ./admin/edit.js, med eller uten ?v=.
-const EDIT_SKRIPT = /<script\b[^>]*\bsrc\s*=\s*["']?(?:\.?\/)?admin\/edit\.js(?=[?#"'\s>])/i;
+export const EDIT_SKRIPT = /<script\b[^>]*\bsrc\s*=\s*["']?(?:\.?\/)?admin\/edit\.js(?=[?#"'\s>])/i;
 const KOMMENTAR = /<!--[\s\S]*?-->/g;
 
 export default {

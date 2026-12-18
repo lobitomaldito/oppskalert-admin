@@ -45,7 +45,7 @@ test('lesProsjekt hopper over test-mappa, saa reglene ikke flagger sine egne fix
 });
 
 test('doctor avslutter med 0 naar alt er rent', () => {
-  const rot = prosjekt('<h1 data-edit="t">ok</h1>');
+  const rot = prosjekt('<h1 data-edit="t">ok</h1><button type="button" data-admin-login>Logg inn</button>');
   const ut = execFileSync('node', [CLI, 'doctor', rot], { encoding: 'utf8' });
   assert.match(ut, /Ingen feil/);
 });
@@ -87,7 +87,7 @@ test('dev bruker samme stivalidering som produksjon', async () => {
 });
 
 test('init setter "type": "module" i package.json, og doctor godtar skallene etterpaa', () => {
-  const rot = prosjekt('<h1 data-edit="t">ok</h1>');
+  const rot = prosjekt('<h1 data-edit="t">ok</h1><button type="button" data-admin-login>Logg inn</button>');
   writeFileSync(join(rot, 'package.json'), '{\n  "name": "x",\n  "type": "commonjs"\n}\n');
   execFileSync('node', [CLI, 'init', rot], { encoding: 'utf8' });
   const pakke = JSON.parse(readFileSync(join(rot, 'package.json'), 'utf8'));

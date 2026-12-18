@@ -348,8 +348,24 @@ test('redigerbar mal uten synlig Logg inn er en feil (Vertical Decisions 2026-12
 
   assert.deepEqual(loggFeil([
     { sti: 'templates/index.html', tekst: '<body data-page-key="index"><button type="button" data-admin-login>Logg inn</button></body>' },
-    { sti: 'templates/404.html', tekst: '<body data-page-key="404">x</body>' },
-    { sti: 'templates/demo.html', tekst: '<body>uten noekkel</body>' }
+    { sti: 'templates/demo.html', tekst: '<body>uten noekkel</body>' },
+    { sti: 'templates/flytt.html', tekst: '<meta http-equiv="refresh" content="0; url=/">' }
+  ]), []);
+});
+
+test('Logg inn kreves ogsaa paa 404, innleggsmaler og maler uten data-page-key (psykologengan.no 2026-12-18)', () => {
+  const loggFeil = (filer) => kjor(p(filer)).feil.filter((f) => f.regel === 'logg-inn-knapp');
+  const funn = loggFeil([
+    { sti: 'templates/404.html', tekst: '<body data-page-key="404"><h1 data-edit="feil.tittel">x</h1></body>' },
+    { sti: 'templates/_innlegg.html', tekst: '<body><h1 data-innlegg="tittel">x</h1><script src="/admin/edit.js" defer></script></body>' },
+    { sti: 'templates/om.html', tekst: '<body><p data-edit="om.tekst">x</p></body>' }
+  ]);
+  assert.deepEqual(funn.map((f) => f.fil), ['templates/404.html', 'templates/_innlegg.html', 'templates/om.html']);
+  assert.match(funn[0].melding, /class="footer__admin-link" data-admin-login/);
+
+  assert.deepEqual(loggFeil([
+    { sti: 'templates/404.html', tekst: '<body data-page-key="404"><p><button type="button" class="footer__admin-link" data-admin-login>Logg inn</button></p></body>' },
+    { sti: 'templates/_innlegg.html', tekst: '<body><button type="button" data-admin-login>Logg inn</button><script src="/admin/edit.js"></script></body>' }
   ]), []);
 });
 

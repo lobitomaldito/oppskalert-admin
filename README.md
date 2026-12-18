@@ -108,10 +108,16 @@ Et prosjekt får en rettelse først når avhengigheten peker på den nye taggen.
 Bytt taggen og installer på nytt, kjør så `doctor` og bygget:
 
 ```bash
-npm i "github:lobitomaldito/oppskalert-admin#v1.15.0"
+npm i "github:lobitomaldito/oppskalert-admin#v1.15.2"
 npx oppskalert-admin doctor .
 node build.mjs
 ```
+
+**v1.15.2:** `doctor` krever «Logg inn» på alle redigerbare maler, også
+`404.html` og innleggsmaler (`_*.html`), og på maler som har `data-edit` eller
+laster `/admin/edit.js` uten `data-page-key`. Legg
+`<button type="button" class="footer__admin-link" data-admin-login>Logg inn</button>`
+nederst i bunnteksten. Motoren er uendret.
 
 **v1.15.0, Admin 2.0.** Det gamle virker som før uten endringer i prosjektet.
 Historikk og besøk trenger hvert sitt endepunkt (se `docs/admin-2/14-pilot.md`).
@@ -433,7 +439,8 @@ internt anker uten matchende `id`), manglende `<title>`/meta description/
 favicon på en side, manglende `templates/404.html`, en header/nav uten
 lenke hjem, en mal med `data-page-key` som ikke laster `/admin/edit.js`
 (`edit-skript`, da åpner ingenting innloggingen), en redigerbar mal uten
-synlig «Logg inn» (`logg-inn-knapp`: et element med `data-admin-login`), og
+synlig «Logg inn» (`logg-inn-knapp`: et element med `data-admin-login`, også
+på 404 og innleggsmaler), og
 `--adm-aksent` med under 2:1 kontrast mot `--adm-flate` (`admin-tokens`, da blir
 Publiser-knappen usynlig). Disse varsles: umålt byggetid, tankestrek, mulige «ikke X, men
 Y»-setninger, manglende redigeringsmarkør i `li`, `h4` og topp-/bunntekst, tre
