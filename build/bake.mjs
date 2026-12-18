@@ -120,8 +120,21 @@ export function bakeLister(dom, slaOpp) {
     }
     maler.forEach((el) => el.remove());
 
+    // Har posten et bilde i et felt som malen paa samme plass mangler (en omtale
+    // med logo der malkortet var uten), brukes foerste mal som har feltet.
+    // Ellers forsvinner bildet stille fra den ferdige siden.
+    const harBildefelt = (s, k) => s.includes(`data-list-image-field="${k}"`);
+    const bildefelter = [...malBilder.keys()].map((n) => n.split('\n')[0])
+      .concat(malStrenger.flatMap((s) => [...s.matchAll(/data-list-image-field="([^"]+)"/g)].map((m) => m[1])));
+    const velgMal = (post, i) => {
+      const egen = malStrenger[i] || malStrenger[malStrenger.length - 1];
+      const mangler = [...new Set(bildefelter)].filter((k) => post[k] && bildeErGyldig(post[k]) && !harBildefelt(egen, k));
+      if (mangler.length === 0) return egen;
+      return malStrenger.find((s) => mangler.every((k) => harBildefelt(s, k))) || egen;
+    };
+
     poster.forEach((post, i) => {
-      const rot = parse(malStrenger[i] || malStrenger[malStrenger.length - 1]);
+      const rot = parse(velgMal(post, i));
       const element = rot.querySelector('[data-list-item]');
       if (!element) return;
 
@@ -142,6 +155,9 @@ export function bakeLister(dom, slaOpp) {
         // viser kortet logoen til kortet som sto paa samme plass i malen.
         if (post[k] === '') { felt.setAttribute('hidden', ''); continue; }
         if (post[k] != null && bildeErGyldig(post[k])) {
+          // Et bilde som var skjult i malen (kortet hadde ingen logo) skal vises
+          // naar posten faar et.
+          felt.removeAttribute('hidden');
           if (felt.tagName === 'IMG') {
             felt.setAttribute('src', post[k]);
             // «tittel» er bildets beskrivelse: editoren lagrer alt der naar lista

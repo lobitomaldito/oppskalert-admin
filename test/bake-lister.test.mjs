@@ -90,3 +90,37 @@ test('alt og stoerrelse foelger bildet, ikke plassen i lista', () => {
   assert.deepEqual(bilder.map((b) => b.getAttribute('width') ?? null), ['300', null, '100', null]);
   assert.deepEqual(bilder.map((b) => b.getAttribute('height') ?? null), ['400', null, '200', null]);
 });
+
+const OMTALER = `<ul data-editable-list="omtaler">
+  <li data-list-item><p data-list-field="fra">A</p><img data-list-image-field="logo" src="/a.png" alt="A"></li>
+  <li data-list-item><p data-list-field="fra">B</p></li>
+  <li data-list-item><p data-list-field="fra">C</p><img data-list-image-field="logo" src="" alt="" hidden></li>
+</ul>`;
+
+test('bilde beholdes naar malen paa samme plass mangler bildefeltet', () => {
+  const dom = parse(OMTALER);
+  bakeLister(dom, fast({ omtaler: [{ fra: 'A' }, { fra: 'UDI', logo: '/udi.png' }] }));
+  const kort = dom.querySelectorAll('[data-list-item]')[1];
+  assert.equal(kort.querySelector('[data-list-field="fra"]').innerHTML, 'UDI');
+  assert.equal(kort.querySelector('img').getAttribute('src'), '/udi.png');
+});
+
+test('post uten bilde bruker fortsatt sin egen mal', () => {
+  const dom = parse(OMTALER);
+  bakeLister(dom, fast({ omtaler: [{ fra: 'A' }, { fra: 'Uten logo' }] }));
+  assert.equal(dom.querySelectorAll('[data-list-item]')[1].querySelector('img'), null);
+});
+
+test('skjult malbilde vises naar posten har bilde', () => {
+  const dom = parse(OMTALER);
+  bakeLister(dom, fast({ omtaler: [{ fra: 'A' }, { fra: 'B' }, { fra: 'C', logo: '/c.png' }] }));
+  const img = dom.querySelectorAll('[data-list-item]')[2].querySelector('img');
+  assert.equal(img.getAttribute('src'), '/c.png');
+  assert.equal(img.hasAttribute('hidden'), false);
+});
+
+test('tomt bildefelt skjuler fortsatt bildet', () => {
+  const dom = parse(OMTALER);
+  bakeLister(dom, fast({ omtaler: [{ fra: 'A', logo: '' }] }));
+  assert.equal(dom.querySelector('img').hasAttribute('hidden'), true);
+});
