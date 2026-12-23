@@ -108,10 +108,14 @@ Et prosjekt får en rettelse først når avhengigheten peker på den nye taggen.
 Bytt taggen og installer på nytt, kjør så `doctor` og bygget:
 
 ```bash
-npm i "github:lobitomaldito/oppskalert-admin#v1.15.3"
+npm i "github:lobitomaldito/oppskalert-admin#v1.15.4"
 npx oppskalert-admin doctor .
 node build.mjs
 ```
+
+**v1.15.4:** `api/nyhetsbrev.js` og `api/tilbakemelding.js` avviser også
+innsendinger uten `_t`, som `henvendelse.js` fra v1.15.3. Sjekk at begge skjemaene
+sender det før du oppgraderer. Samme rettelse i v1.13.2.
 
 **v1.15.3:** `api/henvendelse.js` avviser innsendinger uten `_t` (spamroboter som
 poster utenom scriptet). Skjemaer uten `_t` slutter å virke, så sjekk at
@@ -783,7 +787,7 @@ export { default } from 'oppskalert-admin/api/tilbakemelding.js';
 
 Skjemaet på siden sender JSON til `/api/tilbakemelding`: `navn`, `firma`,
 `tekst` og `samtykke` er påkrevd, `rolle`, `arrangement`, `oppdrag` og `stjerner` (1–5) valgfrie,
-`nettside` (honningkrukke) og `_t` (millisekunder brukt) som i `henvendelse.js`.
+`nettside` (honningkrukke) og `_t` (millisekunder brukt, påkrevd fra v1.15.4) som i `henvendelse.js`.
 Omtalen lagres i Supabase-tabellen `tilbakemeldinger` (prosjektet `oppskalert`,
 RLS uten policyer) med `GITHUB_REPO` som nøkkel, og vises ikke før kunden
 trykker «Publiser» i panelet. Da fylles feltene i hver valgt liste etter navn:
