@@ -31,14 +31,14 @@ const post = async (body, ip = '9.9.9.9') => {
 };
 
 test('påmelding lagres med siden, små bokstaver og uten duplikat', async () => {
-  const res = await post({ epost: ' Kari@Example.NO ', sprak: 'en' });
+  const res = await post({ epost: ' Kari@Example.NO ', sprak: 'en', _t: 8000 });
   assert.deepEqual([res.kode, res.kropp], [200, { ok: true }]);
   assert.equal(kall[0].url, 'https://sb/rest/v1/nyhetsbrev?on_conflict=side,epost');
   assert.deepEqual(kall[0].kropp, { side: 'meg/side', epost: 'kari@example.no', sprak: 'en' });
 });
 
 test('ugyldig adresse gir 400 og lagrer ingenting', async () => {
-  const res = await post({ epost: 'kari@' });
+  const res = await post({ epost: 'kari@', _t: 8000 });
   assert.equal(res.kode, 400);
   assert.equal(kall.length, 0);
 });
@@ -46,6 +46,11 @@ test('ugyldig adresse gir 400 og lagrer ingenting', async () => {
 test('honningkrukke og for rask utfylling gir ok uten lagring', async () => {
   assert.equal((await post({ epost: 'a@b.no', nettside: 'x' })).kode, 200);
   assert.equal((await post({ epost: 'a@b.no', _t: 200 })).kode, 200);
+  assert.equal(kall.length, 0);
+});
+
+test('uten gyldig _t er skjemaet postet utenom scriptet: avvises, ingenting lagres', async () => {
+  for (const _t of [undefined, 'abc']) assert.equal((await post({ epost: 'a@b.no', _t })).kode, 400);
   assert.equal(kall.length, 0);
 });
 
@@ -61,6 +66,6 @@ test('panelet trenger riktig PIN, lister og fjerner', async () => {
 });
 
 test('adresser som starter som en regnearkformel avvises', async () => {
-  for (const epost of ['=cmd@x.no', '+1@x.no', '-a@x.no', 'a"b@x.no']) assert.equal((await post({ epost }, epost)).kode, 400);
+  for (const epost of ['=cmd@x.no', '+1@x.no', '-a@x.no', 'a"b@x.no']) assert.equal((await post({ epost, _t: 8000 }, epost)).kode, 400);
   assert.equal(kall.length, 0);
 });
