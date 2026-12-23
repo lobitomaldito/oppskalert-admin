@@ -11,7 +11,7 @@
 // mailen. Alle andre felt listes i den rekkefølgen de kom. Styrefeltene:
 //   skjema   emnet i mailen («Bestilling» gir «Bestilling fra nettsiden: …»)
 //   nettside honningkrukke, skjult for mennesker
-//   _t       millisekunder fra skjemaet ble åpnet til det ble sendt
+//   _t       påkrevd: millisekunder fra skjemaet ble åpnet til det ble sendt
 //   _retur   stien brukeren sendes tilbake til når JavaScript mangler
 import { klientIp } from './_rateLimit.mjs';
 
@@ -59,7 +59,11 @@ export default async function handler(req, res) {
   // Robotene får ok, så de ikke prøver igjen med en annen vri.
   if (kropp.nettside) return svar(req, res, 200, { ok: true });
   const brukt = Number(kropp._t);
-  if (Number.isFinite(brukt) && brukt >= 0 && brukt < MIN_UTFYLLING_MS) return svar(req, res, 200, { ok: true });
+  // Uten _t er skjemaet postet utenom scriptet på siden: nesten alltid en robot.
+  // Avvises med en synlig feil, så et menneske uten JavaScript får telefon og
+  // e-post, aldri en kvittering for en mail som ikke ble sendt.
+  if (!Number.isFinite(brukt)) return svar(req, res, 400, { ok: false, feil: 'Meldingen ble ikke sendt. Ring eller send e-post.' });
+  if (brukt >= 0 && brukt < MIN_UTFYLLING_MS) return svar(req, res, 200, { ok: true });
 
   const navn = linje(kropp.navn, 120);
   const epost = linje(kropp.epost, 200);
