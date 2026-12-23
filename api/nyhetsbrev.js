@@ -62,7 +62,9 @@ export default async function handler(req, res) {
   if (forMange(klientIp(req))) return res.status(429).json({ ok: false, feil: 'For mange forsøk. Prøv igjen om litt.' });
   if (kropp.nettside) return res.status(200).json({ ok: true });
   const brukt = Number(kropp._t);
-  if (Number.isFinite(brukt) && brukt >= 0 && brukt < MIN_UTFYLLING_MS) return res.status(200).json({ ok: true });
+  // Uten _t er skjemaet postet utenom scriptet på siden, som i henvendelse.js.
+  if (!Number.isFinite(brukt)) return res.status(400).json({ ok: false, feil: 'Påmeldingen ble ikke lagret. Last siden på nytt og prøv igjen.' });
+  if (brukt >= 0 && brukt < MIN_UTFYLLING_MS) return res.status(200).json({ ok: true });
 
   const epost = String(kropp.epost ?? '').trim().toLowerCase().slice(0, 200);
   if (!EPOST.test(epost) || FORMEL.test(epost)) return res.status(400).json({ ok: false, feil: 'Skriv inn en gyldig e-postadresse.' });

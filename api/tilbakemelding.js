@@ -69,7 +69,9 @@ export default async function handler(req, res) {
   // Robotene får ok, så de ikke prøver igjen med en annen vri.
   if (kropp.nettside) return res.status(200).json({ ok: true });
   const brukt = Number(kropp._t);
-  if (Number.isFinite(brukt) && brukt >= 0 && brukt < MIN_UTFYLLING_MS) return res.status(200).json({ ok: true });
+  // Uten _t er skjemaet postet utenom scriptet på siden, som i henvendelse.js.
+  if (!Number.isFinite(brukt)) return res.status(400).json({ ok: false, feil: 'Omtalen ble ikke sendt. Last siden på nytt og prøv igjen.' });
+  if (brukt >= 0 && brukt < MIN_UTFYLLING_MS) return res.status(200).json({ ok: true });
 
   const rad = {
     side,

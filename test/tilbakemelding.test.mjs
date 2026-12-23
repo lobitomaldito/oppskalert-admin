@@ -29,7 +29,7 @@ const post = async (body, ip = '9.9.9.9') => {
   await tilbakemelding({ method: 'POST', body, headers: { 'x-vercel-forwarded-for': ip }, socket: {} }, res);
   return res;
 };
-const gyldig = (ekstra = {}) => ({ navn: 'Kari Nordmann', firma: 'Coop', tekst: 'Strålende!', samtykke: 'on', oppdrag: 'Konferansier', ...ekstra });
+const gyldig = (ekstra = {}) => ({ navn: 'Kari Nordmann', firma: 'Coop', tekst: 'Strålende!', samtykke: 'on', oppdrag: 'Konferansier', _t: 8000, ...ekstra });
 
 test('gyldig omtale lagres med siden som nøkkel og status ny', async () => {
   const res = await post(gyldig());
@@ -50,6 +50,11 @@ test('mangler samtykke eller felt gir 400 og lagrer ingenting', async () => {
 test('honningkrukke og for rask utfylling gir ok uten lagring', async () => {
   assert.equal((await post(gyldig({ nettside: 'x' }))).kode, 200);
   assert.equal((await post(gyldig({ _t: 500 }))).kode, 200);
+  assert.equal(kall.length, 0);
+});
+
+test('uten gyldig _t er skjemaet postet utenom scriptet: avvises, ingenting lagres', async () => {
+  for (const _t of [undefined, 'abc']) assert.equal((await post(gyldig({ _t }))).kode, 400);
   assert.equal(kall.length, 0);
 });
 
