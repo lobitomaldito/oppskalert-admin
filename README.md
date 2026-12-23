@@ -632,16 +632,17 @@ Styrefeltene:
 |---|---|
 | `skjema` | Emnet. `Bestilling` gir «Bestilling fra nettsiden: Kari Nordmann». Standard «Henvendelse». |
 | `nettside` | Honningkrukke. Skjult for mennesker, fylt ut av roboter. Svarer ok og sender ingenting. |
-| `_t` | Millisekunder fra skjemaet ble åpnet til det ble sendt. Under 3000 regnes som robot. |
+| `_t` | Påkrevd fra v1.9.5. Millisekunder fra skjemaet ble åpnet til det ble sendt. Under 3000 regnes som robot. Mangler det, avvises innsendingen med feil. |
 | `_retur` | Stien brukeren sendes tilbake til uten JavaScript. Bare stier på egen side. |
 
 Fem innsendinger per IP per ti minutter, deretter 429.
 
 ### Markup
 
-Skjemaet skal virke uten JavaScript (byggeregel 5): `action` og `method` står i
-HTML-en, og endepunktet sender da tilbake til siden med `#skjema-sendt` eller
-`#skjema-feil`.
+`action` og `method` står i HTML-en, så skjemaet svarer også uten JavaScript.
+Uten scriptet mangler `_t`, og da sendes ingenting: endepunktet sender brukeren
+tilbake til siden med `#skjema-feil`. Den teksten må derfor alltid ha telefon og
+e-post (byggeregel 5). Robotene poster på samme måte, utenom scriptet.
 
 ```html
 <form action="/api/henvendelse" method="post" data-henvendelse>
