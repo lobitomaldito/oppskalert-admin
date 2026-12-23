@@ -15,7 +15,7 @@ const lagReq = (body, { metode = 'POST', ip = '9.9.9.9', json = true } = {}) => 
   headers: { 'x-vercel-forwarded-for': ip, accept: json ? 'application/json' : 'text/html', host: 'gunndemo.oppskalert.no' },
   socket: {}
 });
-const gyldig = (ekstra = {}) => ({ skjema: 'Bestilling', navn: 'Kari Nordmann', epost: 'kari@example.no', melding: 'Hei', ...ekstra });
+const gyldig = (ekstra = {}) => ({ skjema: 'Bestilling', navn: 'Kari Nordmann', epost: 'kari@example.no', melding: 'Hei', _t: 8000, ...ekstra });
 
 let sendt;
 const ekteFetch = globalThis.fetch;
@@ -61,14 +61,14 @@ test('SIDENAVN styrer navnet i Fra-feltet', async () => {
 
 test('telefon holder som kontaktvei uten e-post, og svar-til utelates', async () => {
   const res = lagRes();
-  await henvendelse(lagReq({ navn: 'Ola', telefon: '404 12 836' }), res);
+  await henvendelse(lagReq({ navn: 'Ola', telefon: '404 12 836', _t: 8000 }), res);
   assert.equal(res.kode, 200);
   assert.equal(sendt[0].kropp.reply_to, undefined);
   assert.equal(sendt[0].kropp.subject, 'Henvendelse fra nettsiden: Ola');
 });
 
 test('mangler navn eller kontaktvei gir 400 og sender ingenting', async () => {
-  for (const kropp of [{ epost: 'a@b.no' }, { navn: 'Ola' }]) {
+  for (const kropp of [{ epost: 'a@b.no', _t: 8000 }, { navn: 'Ola', _t: 8000 }]) {
     const res = lagRes();
     await henvendelse(lagReq(kropp), res);
     assert.equal(res.kode, 400);
@@ -99,6 +99,22 @@ test('utfylt raskere enn tre sekunder regnes som robot', async () => {
   assert.equal(sendt.length, 0);
   await henvendelse(lagReq(gyldig({ _t: '8000' })), lagRes());
   assert.equal(sendt.length, 1);
+});
+
+test('uten gyldig _t er skjemaet postet utenom scriptet: avvises, ingenting sendes', async () => {
+  // Robotene poster rett til endepunktet med tom honningkrukke og uten _t.
+  // Et menneske uten JavaScript havner her også, og skal se feilen med
+  // telefon og e-post, aldri en kvittering for en mail som ikke ble sendt.
+  for (const _t of [undefined, 'abc']) {
+    const robot = lagRes();
+    await henvendelse(lagReq(gyldig({ _t, nettside: '', _retur: '/kontakt/' }), { json: false }), robot);
+    assert.deepEqual([robot.kode, robot.til], [303, '/kontakt/#skjema-feil']);
+    const json = lagRes();
+    await henvendelse(lagReq(gyldig({ _t })), json);
+    assert.equal(json.kode, 400);
+    assert.equal(json.kropp.ok, false);
+  }
+  assert.equal(sendt.length, 0);
 });
 
 test('linjeskift i navnet kan ikke lage nye linjer i emnet', async () => {
@@ -142,12 +158,12 @@ test('Resend feiler: 502', async () => {
   assert.equal(res.kode, 502);
 });
 
-test('uten JavaScript: 303 tilbake til siden med anker, også ved feil', async () => {
+test('uten Accept json: 303 tilbake til siden med anker, også ved feil', async () => {
   const ok = lagRes();
   await henvendelse(lagReq(gyldig({ _retur: '/kontakt' }), { json: false }), ok);
   assert.deepEqual([ok.kode, ok.til], [303, '/kontakt#skjema-sendt']);
   const feil = lagRes();
-  await henvendelse(lagReq({ navn: 'Ola' }, { json: false, ip: '7.7.7.7' }), feil);
+  await henvendelse(lagReq({ navn: 'Ola', _t: 8000 }, { json: false, ip: '7.7.7.7' }), feil);
   assert.deepEqual([feil.kode, feil.til], [303, '/#skjema-feil']);
 });
 

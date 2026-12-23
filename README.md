@@ -108,10 +108,14 @@ Et prosjekt får en rettelse først når avhengigheten peker på den nye taggen.
 Bytt taggen og installer på nytt, kjør så `doctor` og bygget:
 
 ```bash
-npm i "github:lobitomaldito/oppskalert-admin#v1.15.2"
+npm i "github:lobitomaldito/oppskalert-admin#v1.15.3"
 npx oppskalert-admin doctor .
 node build.mjs
 ```
+
+**v1.15.3:** `api/henvendelse.js` avviser innsendinger uten `_t` (spamroboter som
+poster utenom scriptet). Skjemaer uten `_t` slutter å virke, så sjekk at
+`main.js` på siden sender det før du oppgraderer. Samme rettelse i v1.9.5.
 
 **v1.15.2:** `doctor` krever «Logg inn» på alle redigerbare maler, også
 `404.html` og innleggsmaler (`_*.html`), og på maler som har `data-edit` eller
@@ -701,16 +705,17 @@ Styrefeltene:
 |---|---|
 | `skjema` | Emnet. `Bestilling` gir «Bestilling fra nettsiden: Kari Nordmann». Standard «Henvendelse». |
 | `nettside` | Honningkrukke. Skjult for mennesker, fylt ut av roboter. Svarer ok og sender ingenting. |
-| `_t` | Millisekunder fra skjemaet ble åpnet til det ble sendt. Under 3000 regnes som robot. |
+| `_t` | Påkrevd fra v1.15.3. Millisekunder fra skjemaet ble åpnet til det ble sendt. Under 3000 regnes som robot. Mangler det, avvises innsendingen med feil. |
 | `_retur` | Stien brukeren sendes tilbake til uten JavaScript. Bare stier på egen side. |
 
 Fem innsendinger per IP per ti minutter, deretter 429.
 
 ### Markup
 
-Skjemaet skal virke uten JavaScript (byggeregel 5): `action` og `method` står i
-HTML-en, og endepunktet sender da tilbake til siden med `#skjema-sendt` eller
-`#skjema-feil`.
+`action` og `method` står i HTML-en, så skjemaet svarer også uten JavaScript.
+Uten scriptet mangler `_t`, og da sendes ingenting: endepunktet sender brukeren
+tilbake til siden med `#skjema-feil`. Den teksten må derfor alltid ha telefon og
+e-post (byggeregel 5). Robotene poster på samme måte, utenom scriptet.
 
 ```html
 <form action="/api/henvendelse" method="post" data-henvendelse>
